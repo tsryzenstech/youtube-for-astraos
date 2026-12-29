@@ -1,0 +1,23 @@
+{
+  "id": "youtube-for-astraos",
+  "name": "YouTube (for astraOS)",
+  "version": "1.0",
+  "author": "ryzen's tech!",
+  "about": "Watch YouTube on astraOS: the official site in a window of its own, with Bubble Motion. Unofficial app, not affiliated with Google LLC. Runs in Firefox by Mozilla.",
+  "icon": "icon.png",
+  "category": "media",
+  "words": [
+    "youtube",
+    "video",
+    "videos",
+    "shorts",
+    "music",
+    "google",
+    "yt"
+  ],
+  "allow": [
+    "programs",
+    "network"
+  ],
+  "system": "27.1"
+}

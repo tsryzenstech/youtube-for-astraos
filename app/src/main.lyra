@@ -1,0 +1,55 @@
+app "YouTube (for astraOS)"
+// The site runs in Firefox, which astraOS brings along, in a window dressed like one of the system
+// (bin/web starts it, bin/dress.cfg and what is named there dresses it). This part starts it, says
+// what the app is, and ends with it.
+
+save greeted = false
+state wrong = ""
+state busy = false
+var web = none
+var begun = 0
+let TRY = app.env("DRESS_TRY") ?? ""       // (another address, for tests)
+
+on start { app.stay(); if greeted { begin() } else { open("hello") } }
+on reopen { if web == none and not busy { if greeted { begin() } else { open("hello") } } }
+on quit { if web != none { sleep(1.5); if web != none { web.stop() } } }
+
+func begin() {
+    if web != none { return }
+    wrong = ""; busy = true; begun = now()
+    for f in ["dress.cfg", "policies.json", "window.css", "page.css", "page.js", "info.html", "info.js", "icon.png"] { app.program(f) }
+    let p = app.program("web")
+    if p == none { fail("This app does not run on this kind of computer"); return }
+    try { web = process.start([p, files.path("app:x").folder, app.id, app.name, app.lang, TRY != "" ? TRY : SITE], onEnd: { c in ended(c) }) { l in nothing_(l) } } catch e { fail(str(e)); return }
+    spawn { sleep(6); busy = false }
+}
+func nothing_(l) { }
+func ended(c) {
+    web = none; busy = false
+    if c == 0 or now() - begun > 20 { app.quit() }
+    else { fail(c == 40 ? "Firefox, which this app needs, is not on this computer" : "The window could not be opened") }
+}
+func fail(s) { wrong = s; busy = false; open("hello") }
+
+component fact(name, words) { column(gap: 3, align: .start) { text(name, 12.5).weight(600); text(words, 12.5).color(.text2) }.fillWidth() }
+
+window hello "YouTube (for astraOS)", width: 460, height: 520, fixed: true {
+    column(gap: 0, align: .center) {
+        gap(26); appIcon(104).round(24).enter(.pop); gap(16); text("YouTube (for astraOS)", 21).weight(650).enter(.up)
+        gap(6); text(t("An unofficial app, not affiliated with {}.", COMPANY), 12).color(.text2).enter(.up); gap(20)
+        column(gap: 13, align: .start) { for f in FACTS { fact(t(f[0]), t(f[1])) } }.padding(18, 16).round(14).background(.field).fillWidth().enter(.up)
+        gap(); if wrong != "" { text(t(wrong), 12.5).color(.red).enter(.pop); gap(8) }
+        row(gap: 10) { button("App Info") { open("info") }; button(busy ? "Opening…" : "Open", style: .main, disabled: busy) { greeted = true; begin(); sleep(3); if web != none { win.close() } } }
+        gap(22)
+    }.fill().padding(28, 0)
+}
+
+window info "App Info", width: 460, height: 520, minWidth: 380 {
+    scroll { column(gap: 14, align: .fill) {
+        row(gap: 14) { appIcon(60).round(14).enter(.pop); column(gap: 2) { text("YouTube (for astraOS)", 16).weight(650); small(t("Version {}", app.version)) } }
+        column(gap: 13, align: .start) { for f in ABOUT { fact(t(f[0]), t(f[1], COMPANY)) } }.padding(18, 16).round(14).background(.field).fillWidth()
+        for l in LINKS { row(gap: 9) { symbol("arrow-square-out", 16).color(.text2); text(l[0], 13) }.padding(10, 7).round(8).hover().press(0.97).onTap { app.open(l[1]) } }
+    }.padding(22) }.fill()
+}
+
+menu "File" { command("App Info", symbol: "info") { open("info") } }

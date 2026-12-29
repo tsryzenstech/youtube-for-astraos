@@ -1,0 +1,2 @@
+{ "policies": { "DisableAppUpdate": true, "DisableTelemetry": true, "DisableFirefoxStudies": true, "DisablePocket": true, "DisableFirefoxAccounts": true, "DontCheckDefaultBrowser": true, "NoDefaultBookmarks": true, "OverrideFirstRunPage": "", "OverridePostUpdatePage": "",
+  "UserMessaging": { "ExtensionRecommendations": false, "FeatureRecommendations": false, "UrlbarInterventions": false, "SkipOnboarding": true, "MoreFromMozilla": false } } }
