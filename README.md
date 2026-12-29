@@ -24,7 +24,7 @@ sees is the site as YouTube serves it, under its terms.
 - **[Firefox](https://www.mozilla.org/firefox/)** by Mozilla (Mozilla Public License 2.0) shows the site. It
   is the one that astraOS brings along; it is not changed and not part of this package. `app/bin/web` starts
   it with settings and a profile of its own. Firefox is a trademark of the Mozilla Foundation.
-- `app/bin/dress.cfg`, `window.css`, `page.css` and `page.js` are the window and the springs.
+- `app/bin/dress.cfg`, `window.css`, `page.css` and `DressChild.sys.mjs` are the window and the springs.
 - `app/src` is the part in Lyra, which starts it all and has the page "App Info".
 
 ## Building

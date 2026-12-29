@@ -12,7 +12,7 @@ if ! cmp -s $of/application.ini "$e/application.ini.seen" || [ ! -x "$e/firefox-
   for f in $of/* $of/browser/* $of/defaults/pref/*; do t=$e/${f#$of/}; case ${f#$of/} in firefox-esr|browser|defaults|distribution|planet.cfg|defaults/pref/autoconfig.js) ;; *) [ -e "$t" ] || ln -s "$f" "$t" ;; esac; done
   cp $of/firefox-esr "$e/firefox-esr.new"; mv "$e/firefox-esr.new" "$e/firefox-esr"; cp $of/application.ini "$e/application.ini.seen"
 fi
-for f in window.css page.css page.js info.html info.js; do cp "$here/$f" "$e/dress/$f"; done
+for f in window.css page.css DressChild.sys.mjs info.html info.js; do cp "$here/$f" "$e/dress/$f"; done
 [ ! -f "$here/icon.png" ] || cp "$here/icon.png" "$e/dress/icon.png"
 echo 'content dress ./' > "$e/dress/chrome.manifest"
 cp "$here/dress.cfg" "$e/dress.cfg"; cp "$here/policies.json" "$e/distribution/policies.json"

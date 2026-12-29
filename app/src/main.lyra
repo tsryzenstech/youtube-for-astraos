@@ -17,7 +17,7 @@ on quit { if web != none { sleep(1.5); if web != none { web.stop() } } }
 func begin() {
     if web != none { return }
     wrong = ""; busy = true; begun = now()
-    for f in ["dress.cfg", "policies.json", "window.css", "page.css", "page.js", "info.html", "info.js", "icon.png"] { app.program(f) }
+    for f in ["dress.cfg", "policies.json", "window.css", "page.css", "DressChild.sys.mjs", "info.html", "info.js", "icon.png"] { app.program(f) }
     let p = app.program("web")
     if p == none { fail("This app does not run on this kind of computer"); return }
     try { web = process.start([p, files.path("app:x").folder, app.id, app.name, app.lang, TRY != "" ? TRY : SITE], onEnd: { c in ended(c) }) { l in nothing_(l) } } catch e { fail(str(e)); return }
