@@ -1,7 +1,7 @@
 {
   "id": "youtube-for-astraos",
   "name": "YouTube (for astraOS)",
-  "version": "2.0",
+  "version": "2.0.1",
   "author": "ryzen's tech!",
   "about": "YouTube on astraOS, drawn anew: search, channels, subscriptions and playlists without an account. Unofficial app, not affiliated with Google LLC. Made with yt-dlp and with mpv, the player of astraOS.",
   "icon": "icon.png",

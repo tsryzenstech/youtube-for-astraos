@@ -55,6 +55,8 @@ def from_video(x): return {"said": [t for t in (words(x.get("shortViewCountText"
 
 
 also(Tab, "_extract_lockup_view_model", from_lockup); also(Tab, "_extract_video", from_video)
+# (the number is read as if it were English: "1,26 Mln" would be 126, so the words are kept)
+also(Tab, "_extract_channel_renderer", lambda x: {"fansSaid": next((t for t in (words(x.get("subscriberCountText")), words(x.get("videoCountText"))) if t and not t.startswith("@") and re.search(r"\d", t)), "")})
 
 
 def tell(o):
@@ -83,7 +85,7 @@ def small(e, who=None):
     u = e.get("url") or ""; i = e.get("id") or ""
     if e.get("ie_key") == "YoutubeTab" or "/channel/" in u or "/@" in u or "list=" in u:
         if "list=" in u: return {"kind": "list", "id": i, "title": e.get("title") or "", "pic": pic(e.get("thumbnails")), "who": e.get("channel") or e.get("uploader") or "", "count": e.get("playlist_count")}
-        return {"kind": "channel", "id": e.get("channel_id") or i, "title": e.get("title") or e.get("channel") or "", "pic": pic(e.get("thumbnails"), 170), "fans": e.get("channel_follower_count"), "about": e.get("description") or ""}
+        return {"kind": "channel", "id": e.get("channel_id") or i, "title": e.get("title") or e.get("channel") or "", "pic": pic(e.get("thumbnails"), 170), "fans": e.get("channel_follower_count"), "fansSaid": e.get("fansSaid") or "", "about": e.get("description") or ""}
     live = e.get("live_status")
     return {"kind": "video", "id": i, "title": e.get("title") or "", "pic": pic(e.get("thumbnails"), 360) or f"https://i.ytimg.com/vi/{i}/hqdefault.jpg", "who": e.get("channel") or e.get("uploader") or e.get("by") or (who or {}).get("title") or "", "whoId": e.get("channel_id") or e.get("byId") or (who or {}).get("id") or "", "face": e.get("face") or "", "said": e.get("said") or [], "sure": bool(e.get("channel_is_verified")), "long": e.get("duration"), "views": e.get("view_count") or e.get("concurrent_view_count"), "at": e.get("timestamp") or e.get("release_timestamp"), "live": live == "is_live", "soon": live == "is_upcoming", "short": "/shorts/" in u}
 
