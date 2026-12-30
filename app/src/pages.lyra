@@ -48,10 +48,17 @@ func subject(k) { topic = k; let p = here(); p.wrong = none; spawn { load_(p) } 
 
 /// An address of YouTube that was put where one searches.
 func video_(s) { if not (s.has("youtube.com/") or s.has("youtu.be/")) { return "" }; let v = ""; for k in ["v=", "youtu.be/", "/shorts/", "/live/", "/embed/"] { if s.has(k) and v == "" { v = s.after(k).slice(0, 11) } }; return v.count == 11 ? v : "" }
+/// The same for a channel or a list: the page it is.
+func page_(s) {
+    if not s.has("youtube.com/") or s.has(" ") { return none }; let end = { x in x.before("/").before("?").before("&").before("#") }
+    if s.has("list=") { return [kind: "list", id: end(s.after("list=")), name: ""] }
+    if s.has("/channel/UC") { return [kind: "channel", id: end(s.after("/channel/")), name: ""] }
+    return s.has("youtube.com/@") ? [kind: "channel", id: "@" + end(s.after("youtube.com/@")), name: ""] : none
+}
 func seek_(s, how = "") {
     let q = s.trim(); sugg = []; asked_ = ""; if q == "" { return }
     let v = video_(q); if v != "" { find = ""; watch([id: v, title: "", pic: "https://i.ytimg.com/vi/" + v + "/hqdefault.jpg"]); return }
-    if q.has("youtube.com/") and q.has("list=") { find = ""; go_([kind: "list", id: q.after("list=").before("&"), name: ""]); return }
+    let g = page_(q); if g != none { find = ""; go_(g); return }
     find = q; let p = [kind: "find", q: q, how: how, list: none, end: true]
     if here().kind == "find" { trail.pop() }; go_(p)
 }

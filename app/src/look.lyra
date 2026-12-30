@@ -8,7 +8,7 @@ component act_(name, sym, on, run) { row(gap: 7) { symbol(on ? sym + ".fill" : s
 component main_(name, sym, run) { row(gap: 8) { if sym != "" { symbol(sym, 16).color(.window) }; text(name, 13.5).weight(650).color(.window).lines(1) }.center().padding(17, 0).height(36).round(18).background(.text).press(0.93).onTap { run() } }
 component round_(sym, words_, run, z = 38) { stack { symbol(sym, z * 0.53) }.size(z, z).round(z / 2).hover().press(0.86).tip(words_).onTap { run() } }
 component who_(pic, name, z) { stack {
-    stack { text(((name == "" ? "?" : name).slice(0, 1).upper()), z * 0.44).weight(650).color(#ffffff) }.fill().background(gradient(#8a8a94, #55555e))
+    stack { text((((name ?? "") == "" ? "?" : name).slice(0, 1).upper()), z * 0.44).weight(650).color(#ffffff) }.fill().background(gradient(#8a8a94, #55555e))
     if (pic ?? "").starts("http") { photo(pic).fill().enter(.fade) }
 }.size(z, z).round(z / 2).clip() }
 /// Subscribed or not: that is kept here, the channel does not hear of it.

@@ -107,11 +107,25 @@ def channel(c, tab="videos", a=1, z=30):
     u = f"https://www.youtube.com/{'channel/' + c if c.startswith('UC') else c}/{tab}"
     try: r = ask(u, a, z)
     except yt_dlp.utils.DownloadError as e:
-        if "does not have a" in str(e): return {"id": c, "list": []}
+        if "does not have a" in str(e): return shelves(c, tab, a)
         raise
     t = r.get("thumbnails") or []; face = [x for x in t if "avatar" in (x.get("id") or "") or x.get("width") and x.get("width") == x.get("height")]; wide = [x for x in t if (x.get("width") or 0) > 3 * (x.get("height") or 1e9)]
     me = {"id": r.get("channel_id") or c, "title": r.get("channel") or r.get("uploader") or r.get("title") or "", "handle": r.get("uploader_id") or "", "pic": pic(face, 170), "wide": pic(wide, 2000), "about": r.get("description") or "", "sure": bool(r.get("channel_is_verified"))}
     return {**me, "list": [small(e, me) for e in r.get("entries") or []]}
+
+
+def shelves(c, tab, a):
+    """A channel without that tab. Those that YouTube makes for musicians have none at all: only a first page with their albums."""
+    with asker() as y:
+        x = y.get_info_extractor("YoutubeTab"); r = x._call_api("browse", {"browseId": c}, c, fatal=False) if c.startswith("UC") else None; r = r or {}
+        m = at(r, ("metadata", "channelMetadataRenderer")) or {}; l = []
+        tabs = at(r, ("contents", "twoColumnBrowseResultsRenderer", "tabs", ..., "tabRenderer", "title")) or []
+        if a == 1 and (tab == "videos" or tab == "playlists" and len(tabs) < 2):
+            for s in at(r, ("contents", "twoColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents", ..., "itemSectionRenderer", "contents", ..., "shelfRenderer", "content", "horizontalListRenderer", "items", ..., "lockupViewModel")) or []:
+                t = at(s, ("contentImage", "collectionThumbnailViewModel", "primaryThumbnail", "thumbnailViewModel")) or {}; n = at(t, ("overlays", ..., "thumbnailOverlayBadgeViewModel", "thumbnailBadges", ..., "thumbnailBadgeViewModel", "text")) or [""]
+                l.append({"kind": "list", "id": s.get("contentId") or "", "title": at(s, ("metadata", "lockupMetadataViewModel", "title", "content")) or "", "pic": pic(at(t, ("image", "sources"))), "who": m.get("title") or "", "count": int((re.search(r"\d+", str(n[0])) or [0])[0])})
+    seen = set(); l = [v for v in l if v["id"] and not (v["id"] in seen or seen.add(v["id"]))]
+    return {"id": c, "title": m.get("title") or "", "handle": "", "pic": pic(at(m, ("avatar", "thumbnails")), 170), "wide": "", "about": m.get("description") or "", "sure": False, "list": l}
 
 
 def fans(c):

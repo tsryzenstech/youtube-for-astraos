@@ -153,4 +153,4 @@ func bits_(s) { let o = []
             else if secs_(q) != none { o.add([text: e]); o.add([text: w, link: "at:" + str(secs_(q))]) } else { o.add([text: e + w]) } } }
     return o }
 func secs_(w) { let p = w.split(":"); if p.count < 2 or p.count > 3 or w.count > 8 { return none }; let n = 0; for x in p { let v = x.number(); if v == none or x.count > 2 and x != p.first or x == "" { return none }; n = n * 60 + v }; return n }
-func link_(l) { if l.starts("at:") { player.seek(l.after("at:").number()); idle = 0; return }; let v = video_(l); if v != "" { watch([id: v, title: "", pic: "https://i.ytimg.com/vi/" + v + "/hqdefault.jpg"]) } else { app.open(l) } }
+func link_(l) { if l.starts("at:") { player.seek(l.after("at:").number()); idle = 0; return }; let v = video_(l); if v != "" { watch([id: v, title: "", pic: "https://i.ytimg.com/vi/" + v + "/hqdefault.jpg"]) } else { let g = page_(l); if g != none { go_(g) } else { app.open(l) } } }
