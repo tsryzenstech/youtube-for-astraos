@@ -142,3 +142,4 @@ technology review = test high-tech
 recipes = recettes
 travel = voyage
 This app does not run on this kind of computer = Cette app ne fonctionne pas sur ce type d’ordinateur
+Play = Lire

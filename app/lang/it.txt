@@ -142,3 +142,4 @@ technology review = recensione tecnologia
 recipes = ricette
 travel = viaggi
 This app does not run on this kind of computer = Questa app non funziona su questo tipo di computer
+Play = Riproduci
