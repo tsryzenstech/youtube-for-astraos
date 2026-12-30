@@ -1,0 +1,100 @@
+// Where one can go
+state trail = [[kind: "home"]]
+state find = ""
+state sugg = []
+state feeds = [:]          // the first page, for each of its subjects
+state topic = "all"
+state fresh = none         // the newest of the channels one follows
+let TOPICS = [["all", "All", ""], ["music", "Music", ""], ["games", "Gaming", ""], ["news", "News", "week"], ["live", "Live", "live"], ["films", "Films", ""], ["sport", "Sport", "week"], ["science", "Science", ""], ["tech", "Technology", ""], ["cook", "Cooking", ""], ["travel", "Travel", ""]]
+let WORDS = [music: "music", games: "gameplay", news: "news today", live: "live", films: "official trailer", sport: "highlights", science: "science documentary", tech: "technology review", cook: "recipes", travel: "travel"]
+let HOWS = [["", "Everything"], ["week", "This week"], ["views", "Most seen"], ["long", "Long"], ["live", "Live"], ["channel", "Channels"], ["list", "Playlists"]]
+let TABS = [["videos", "Videos"], ["shorts", "Shorts"], ["streams", "Live"], ["playlists", "Playlists"]]
+
+func here() { return trail.last ?? [kind: "home"] }
+func go_(p) { sugg = []; if p.kind == "watch" and film == none { return }; if here().kind == p.kind and p.kind != "find" and here().id == p.id and p.kind != "channel" { return }; trail.add(p); if p.kind != "find" { find = "" }; spawn { load_(p) } }
+func root_(k) { trail = k == "home" ? [[kind: "home"]] : [[kind: "home"], [kind: k]]; sugg = []; find = ""; let p = here(); spawn { load_(p) } }
+func back() { if wide_ { big_(); return }; if trail.count > 1 { trail.pop(); if here().kind == "watch" and (film == none or film.id != here().id) { if film == none { let v = been([id: here().id]); if v != none { watch(v) } else { trail.pop() } } else { here().id = film.id } }; find = here().kind == "find" ? here().q : "" } }
+
+func load_(p) { try {
+    if p.kind == "home" { loadHome() }
+    else if p.kind == "find" { if p.list == none { p.list = yt("search", [q: p.q, how: p.how]); p.end = p.list.count < 20; trail = trail } }
+    else if p.kind == "channel" { if p.head == none { let r = yt("channel", [c: p.id]); p.head = r; p.tab = "videos"; p.list = r.list; p.end = r.list.count < 30; trail = trail; let s = subs.find({ it.id == p.id }); if s != none and r.pic != "" { s.pic = r.pic; subs = subs }; p.fans = (try yt("fans", [c: r.id])) ?? []; trail = trail } }
+    else if p.kind == "list" { if p.list == none { let r = yt("playlist", [i: p.id]); p.head = r; p.list = r.list; p.end = r.list.count < 100; trail = trail } }
+    else if p.kind == "subs" { news_() }
+} catch e { p.wrong = str(e); trail = trail } }
+func tab(p, k) { p.tab = k; p.list = none; p.wrong = none; trail = trail; spawn { try { let r = yt("channel", [c: p.id, tab: k]); if p.tab == k { p.list = r.list; p.end = r.list.count < 30; trail = trail } } catch e { if p.tab == k { p.list = []; p.end = true; trail = trail } } } }
+func more_(p) { if p.busy == true { return }; p.busy = true; let n = p.list.count
+    try { let r = p.kind == "find" ? yt("search", [q: p.q, how: p.how, a: n + 1, z: n + 30]) : p.kind == "channel" ? yt("channel", [c: p.id, tab: p.tab, a: n + 1, z: n + 30]).list : yt("playlist", [i: p.id, a: n + 1, z: n + 100]).list
+        let o = r.filter({ x in not p.list.some({ it.id == x.id }) }); p.list.addAll(o); p.end = o.empty } catch e { p.end = true }
+    p.busy = false; trail = trail }
+func news_() { if subs.empty { fresh = []; return }; fresh = yt("feed", [channels: subs.map({ it.id })]) }
+
+/// The first page is made here, from what one follows and has seen. Nobody else learns of it.
+func loadHome() {
+    let k = topic; if feeds[k] != none and now() - feeds[k].at < 900 { return }
+    let l = []
+    if k != "all" { let x = TOPICS.find({ it[0] == k }); l = yt("search", [q: t(WORDS[k]), how: x[2], z: 40]) }
+    else {
+        let rows = []; if not subs.empty { let f = try yt("feed", [channels: subs.map({ it.id })]); if f != none { fresh = f; rows.add(f.filter({ been(it) == none }).take(24)) } }
+        for v in past.filter({ it.short != true }).take(3) { let r = try yt("beside", [i: v.id]); if r != none { rows.add(r.list.take(14)) } }
+        if rows.total({ it.count }) < 12 { for w in ["music", "science", "films"] { rows.add(yt("search", [q: t(WORDS[w]), z: 12])) } }
+        let most = rows.map({ it.count }).max() ?? 0
+        for i in 0..most { for r in rows { if i < r.count { l.add(r[i]) } } }
+    }
+    let seen = [:]; let o = []; for v in l { if v.kind == "video" and v.short != true and seen[v.id] == none { seen[v.id] = true; o.add(v) } }
+    feeds[k] = [list: o, at: now()]; feeds = feeds
+}
+func subject(k) { topic = k; let p = here(); p.wrong = none; spawn { load_(p) } }
+
+/// An address of YouTube that was put where one searches.
+func video_(s) { if not (s.has("youtube.com/") or s.has("youtu.be/")) { return "" }; let v = ""; for k in ["v=", "youtu.be/", "/shorts/", "/live/", "/embed/"] { if s.has(k) and v == "" { v = s.after(k).slice(0, 11) } }; return v.count == 11 ? v : "" }
+func seek_(s, how = "") {
+    let q = s.trim(); sugg = []; asked_ = ""; if q == "" { return }
+    let v = video_(q); if v != "" { find = ""; watch([id: v, title: "", pic: "https://i.ytimg.com/vi/" + v + "/hqdefault.jpg"]); return }
+    if q.has("youtube.com/") and q.has("list=") { find = ""; go_([kind: "list", id: q.after("list=").before("&"), name: ""]); return }
+    find = q; let p = [kind: "find", q: q, how: how, list: none, end: true]
+    if here().kind == "find" { trail.pop() }; go_(p)
+}
+var asked_ = ""
+func think_(s) { asked_ = s; if s.trim().count < 2 { sugg = []; return }; spawn { sleep(0.16); if asked_ != s { return }; let r = try yt("suggest", [q: s]); if asked_ == s { sugg = r ?? [] } } }
+
+component homePage(w) { let f = feeds[topic]; let p = here(); column(gap: 0, align: .fill) {
+    scroll(across: true) { row(gap: 9) { for x in TOPICS { let k = x[0]; pill_(t(x[1]), topic == k, { subject(k) }) } }.padding(24, 0) }.height(46)
+    if p.wrong != none { wrong_(p) } else if f == none { wait_() } else { scroll { column(gap: 24, align: .fill) {
+        if subs.empty and me_.hint and topic == "all" { row(gap: 15) { symbol("sparkle", 24).color(RED); column(gap: 2, align: .start) { text("This page learns from you, and only here", 14.5).weight(650); text("Subscribe to channels and watch a few videos, and it shows what fits. If you have an account, bring the channels you follow.", 13).color(.text2) }.fillWidth(); act_(t("Bring channels"), "download-simple", false, { open("bring") }); round_("x", "Close", { me_.hint = false }, 32) }.padding(18, 14).round(16).background(.field).enter(.up) }
+        wall_(f.list, w - 48, "h") }.padding(24, 10).padding(bottom: 30) }.fill().id("home" + topic) }
+}.fill() }
+component findPage(p, w) { column(gap: 0, align: .fill) {
+    scroll(across: true) { row(gap: 9) { for x in HOWS { let k = x[0]; pill_(t(x[1]), p.how == k, { seek_(p.q, k) }) } }.padding(24, 0) }.height(46)
+    if p.wrong != none { wrong_(p) } else if p.list == none { wait_() } else if p.list.empty { nothing("magnifying-glass", "Nothing found", "") } else { let c = p.list.filter({ it.kind == "channel" }); let v = p.list.filter({ it.kind != "channel" })
+        scroll { column(gap: 14, align: .fill) { for x in c.take(p.how == "channel" ? 90 : 2) { person_(x).id(x.id) }; wall_(v, w - 48, "f", p.end == true ? none : { more_(p) }) }.padding(24, 10).padding(bottom: 30) }.fill().id("f" + p.q + p.how) }
+}.fill() }
+component channelPage(p, w) { let h = p.head; if p.wrong != none { wrong_(p) } else if h == none { wait_() } else { let c = [id: h.id, title: h.title, pic: h.pic]
+    scroll { column(gap: 18, align: .fill) {
+        if h.wide != "" { stack { photo(h.wide).fill().enter(.fade) }.size(w - 48, (w - 48) / 6.2).round(16).clip() }
+        row(gap: 20) { stack { who_(h.pic, h.title, 118) }.enter(.pop); column(gap: 6, align: .start) { row(gap: 7) { text((h.title), 28).weight(780).lines(1); if h.sure { symbol("seal-check.fill", 17).color(.text2) } }; text(([h.handle, (p.fans ?? []).join("  ·  ")].filter({ it != "" }).join("  ·  ")), 13).color(.text2); if h.about != "" { text((h.about.split("\n").first), 13).color(.text2).lines(1).maxWidth(620) }; row { follow_(c) }.padding(top: 5) }.fillWidth() }
+        row(gap: 9) { for x in TABS { let k = x[0]; pill_(t(x[1]), p.tab == k, { tab(p, k) }) } }
+        if p.list == none { stack { ring(none, 30) }.fillWidth().height(240) } else if p.list.empty { nothing("video-camera", "There is nothing here", "").height(240) } else { wall_(p.list, w - 48, "c" + p.tab, p.end == true ? none : { more_(p) }) }
+    }.padding(24, 6).padding(bottom: 30) }.fill().id("c" + p.id)
+} }
+component rows_(l, w) { column(gap: 0, align: .fill) { for i, v in l { let n = i; line_(v, 168, str(i + 1), { queue_ = l.drop(n + 1).map({ slip_(it) }); watch(v) }).id("l" + v.id) } } }
+component listPage(p, w) { let h = p.head; if p.wrong != none { wrong_(p) } else if h == none { wait_() } else { let v = p.list.first
+    scroll { row(gap: 24, align: .start) {
+        column(gap: 13, align: .start) { if v != none { thumb_(v, 300, 169, 14) }; text((h.title), 22).weight(750).lines(4).leading(1.2); text(([h.who, h.count == none ? "" : t("{} videos", h.count)].filter({ (it ?? "") != "" }).join("  ·  ")), 13).color(.text2)
+            row(gap: 8) { main_(t("Play all"), "play.fill", { if v != none { queue_ = p.list.drop(1).map({ slip_(it) }); watch(v) } }); act_("", "shuffle", false, { let l = p.list.shuffled(); if not l.empty { queue_ = l.drop(1).map({ slip_(it) }); watch(l.first) } }).tip("In no order"); let c = [id: p.id, title: h.title, pic: v?.pic, who: h.who, count: h.count]; act_("", "bookmark-simple", has_(kept, c), { keepList(c) }).tip("Keep it") }
+            if h.about != "" { text((h.about), 13).color(.text2).lines(8) } }.padding(18).round(18).background(.field).width(336)
+        column(gap: 0, align: .fill) { rows_(p.list, w); if p.end != true { row { gap(); ring(none, 24).id("m" + str(p.list.count)).onShow { spawn { more_(p) } }; gap() } } }.fillWidth()
+    }.padding(24, 8).padding(bottom: 30) }.fill().id("l" + p.id)
+} }
+component subsPage(w) { let p = here(); if subs.empty { nothing("rss-simple", "You do not follow anybody yet", "Press “Subscribe” at a channel, or bring the ones of your account.") { button("Bring channels", style: .main) { open("bring") } } } else if p.wrong != none { wrong_(p) } else { scroll { column(gap: 22, align: .fill) {
+    scroll(across: true) { row(gap: 16) { for c in subs { let x = c; column(gap: 7, align: .center) { who_(c.pic, c.title, 58); text((c.title), 11.5).lines(1).center() }.width(76).press(0.93).onTap { go_([kind: "channel", id: x.id, name: x.title, face: x.pic]) }.id(c.id) } } }.height(88)
+    if fresh == none { stack { ring(none, 30) }.fillWidth().height(200) } else if fresh.empty { nothing("rss-simple", "Nothing new", "") } else { wall_(fresh.take(90), w - 48, "s") }
+}.padding(24, 8).padding(bottom: 30) }.fill().id("subs") } }
+component strip_(name, sym, l, k, w) { column(gap: 10, align: .fill) { row(gap: 9) { symbol(sym, 20); text(name, 18).weight(700); gap(); if l.count > 4 { act_(t("Show all"), "caret-right", false, { go_([kind: k]) }) } }.padding(24, 0)
+    if l.empty { text("Nothing here yet", 13).color(.text2).padding(24, 4) } else { scroll(across: true) { row(gap: 16, align: .start) { gap(8); for v in l.take(14) { card_(v, 250, k).id(k + v.id) }; gap(8) } }.height(250) } } }
+component youPage(w) { scroll { column(gap: 24, align: .fill) { strip_(t("History"), "clock-counter-clockwise", past, "past", w); strip_(t("Watch later"), "clock", later, "later", w); strip_(t("Liked videos"), "thumbs-up", liked, "liked", w); strip_(t("Playlists"), "playlist", kept, "kept", w) }.padding(0, 10).padding(bottom: 30) }.fill().id("you") }
+let OWN = [past: ["History", "clock-counter-clockwise"], later: ["Watch later", "clock"], liked: ["Liked videos", "thumbs-up"], kept: ["Playlists", "playlist"]]
+component ownPage(p, w) { let k = p.kind; let l = k == "past" ? past : k == "later" ? later : k == "liked" ? liked : kept; column(gap: 0, align: .fill) {
+    row(gap: 9) { text(t(OWN[k][0]), 26).weight(780); gap(); if l.count > 1 and k in ["later", "liked"] { main_(t("Play all"), "play.fill", { queue_ = l.drop(1); watch(l.first) }) }; if k == "past" and not l.empty { act_(t("Empty the history"), "trash", false, { if confirm("Empty the history?", "What you have seen, and how far, goes from this computer.", yes: "Empty", red: true) { past = [] } }) } }.padding(24, 6)
+    if l.empty { nothing(OWN[k][1], "Nothing here yet", "") } else { scroll { column(align: .fill) { wall_(l.take(240), w - 48, k) }.padding(24, 10).padding(bottom: 30) }.fill().id(k) }
+}.fill() }

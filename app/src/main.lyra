@@ -1,55 +1,84 @@
 app "YouTube (for astraOS)"
-// The site runs in Firefox, which astraOS brings along, in a window dressed like one of the system
-// (bin/web starts it, bin/dress.cfg and what is named there dresses it). This part starts it, says
-// what the app is, and ends with it.
+// A client for YouTube that is at home on astraOS. It is not made by Google.
+state remark = none
 
-save greeted = false
-state wrong = ""
-state busy = false
-var web = none
-var begun = 0
-let TRY = app.env("DRESS_TRY") ?? ""       // (another address, for tests)
+on start { player.over = { over_() }; begin_(); spawn { let p = here(); load_(p); faces() } }
+on quit { leaving = true; leave_(); player.close(); if engine != none { engine.end() } }
+every 1 { tick_(); if remark != none and now() - remark.at > 3.4 { remark = none } }
+func hint_(s, sym = "check", bad = false) { remark = [text: t(s), at: now(), sym: sym, bad: bad] }
+func oops(e) { hint_(str(e), "warning.fill", true) }
 
-on start { app.stay(); if greeted { begin() } else { open("hello") } }
-on reopen { if web == none and not busy { if greeted { begin() } else { open("hello") } } }
-on quit { if web != none { sleep(1.5); if web != none { web.stop() } } }
+component side_(name, sym, k) { let on = (trail[1] ?? trail[0]).kind == k; row(gap: 20) { symbol(on ? sym + ".fill" : sym, 21); text(t(name), 14).weight(on ? 700 : 500).lines(1) }.padding(13, 0).height(42).round(12).background(on ? .field : .clear).hover().press(0.96).fillWidth().onTap { root_(k) } }
+component railWide() { scroll { column(gap: 3, align: .fill) {
+    for n in NAMES { side_(n[1], n[2], n[0]) }
+    divider().padding(0, 9); for k in ["past", "later", "liked", "kept"] { side_(OWN[k][0], OWN[k][1], k) }
+    if not subs.empty { divider().padding(0, 9); text("Subscriptions", 14.5).weight(700).padding(13, 6)
+        for c in subs.take(40) { let x = c; let new_ = (fresh ?? []).some({ it.whoId == x.id and now() - (it.at ?? 0) < 86400 and been(it) == none }); row(gap: 13) { who_(c.pic, c.title, 26); text((c.title), 13.5).lines(1).fillWidth(); if new_ { stack { gap() }.size(6, 6).round(3).background(#3ea6ff) } }.padding(13, 0).height(40).round(12).background(here().kind == "channel" and here().id == c.id ? .field : .clear).hover().press(0.97).onTap { go_([kind: "channel", id: x.id, name: x.title, face: x.pic]) }.id(c.id) } }
+}.padding(12, 4).padding(bottom: 20) }.width(226) }
+component railThin() { column(gap: 4, align: .center) { for n in NAMES { let k = n[0]; let on = (trail[1] ?? trail[0]).kind == k; column(gap: 5, align: .center) { symbol(on ? n[2] + ".fill" : n[2], 22); text(t(n[1]), 10).weight(on ? 700 : 500).lines(1) }.padding(0, 12).width(68).round(12).hover().press(0.92).onTap { root_(k) } }; gap() }.padding(6, 2).width(80) }
 
-func begin() {
-    if web != none { return }
-    wrong = ""; busy = true; begun = now()
-    for f in ["dress.cfg", "policies.json", "window.css", "page.css", "DressChild.sys.mjs", "info.html", "info.js", "icon.png"] { app.program(f) }
-    let p = app.program("web")
-    if p == none { fail("This app does not run on this kind of computer"); return }
-    try { web = process.start([p, files.path("app:x").folder, app.id, app.name, app.lang, TRY != "" ? TRY : SITE], onEnd: { c in ended(c) }) { l in nothing_(l) } } catch e { fail(str(e)); return }
-    spawn { sleep(6); busy = false }
+component top_() { stack {
+    row(gap: 6) { gap(74); if trail.count > 1 { round_("caret-left.bold", "Back", { back() }, 34).enter(.pop).exit(.fade) } else { round_("list", "Menu", { me_.rail = not me_.rail }, 34) }
+        row(gap: 7) { stack { symbol("play.fill", 11).color(#ffffff) }.size(29, 20).round(6).background(RED); if win.width > 820 { text("YouTube", 17).weight(750).lines(1).width(74) } }.padding(8, 6).round(10).press(0.94).onTap { root_("home") } }.at(0, 0.5)
+    row(gap: 8) { row(gap: 11) { symbol("magnifying-glass", 17).color(.text2); field($find, hint: "Search or paste an address", bare: true, size: 14.5, onChange: { v in find = v; think_(v) }, onEnter: { v in seek_(find) }).id("find").fillWidth(); if find != "" { iconButton("x", tip: "Clear") { find = ""; sugg = [] } } }.padding(16, 0).height(40).round(20).background(.field).border(.line, 1).width(min(560, win.width - 470)) }.at(0.5, 0.5)
+    row(gap: 2) { round_("bell", "New from your channels", { root_("subs") }); round_("gear-six", "Settings", { go_([kind: "settings"]) }); gap(12) }.at(1, 0.5)
+}.fillWidth().height(60).titlebar() }
+component suggest_() { column(gap: 0, align: .fill) { for s in sugg { let q = s; row(gap: 13) { symbol("magnifying-glass", 15).color(.text2); text((s), 14).weight(550).lines(1).fillWidth() }.padding(16, 9).hover().onTap { seek_(q) }.id(s) } }.padding(0, 8).width(min(560, win.width - 470)).round(18).glass(.panel).border(.line, 1).shadow(30, 12).clip() }
+
+let HEIGHTS = [[id: 2160, name: "2160p (4K)"], [id: 1440, name: "1440p"], [id: 1080, name: "1080p"], [id: 720, name: "720p"], [id: 480, name: "480p"], [id: 360, name: "360p"]]
+component settingsPage() { scroll { column(gap: 18, align: .fill) { text("Settings", 26).weight(780)
+    group("Playing") { setting("Quality", sub: "The most that is asked for. A video that has less comes as it is.") { picker(HEIGHTS, $me_.high) }; setting("Less data", sub: "Takes the newer kinds of picture (AV1, VP9): half the data, but an older computer has to work more.") { toggle($me_.light) }; setting("Subtitles in my language", sub: "When a video has them.") { toggle($me_.subs) }; setting("Go on with the next video") { toggle($me_.next) } }
+    group("On this computer") { setting("Keep a history", sub: "Also where you were in a video. The first page learns from it.") { toggle($me_.keep) }; setting("Channels you follow", sub: t("{} channels", subs.count)) { button("Bring channels…") { open("bring") } }; setting("Forget everything", sub: "History, channels, lists and settings go from this computer.") { button("Forget…", style: .red) { if confirm("Forget everything?", "History, channels and lists go from this computer. This cannot be undone.", yes: "Forget", red: true) { past = []; subs = []; later = []; liked = []; kept = []; feeds = [:]; fresh = none; root_("home") } } } }
+    infoBody()
+}.padding(24, 6).padding(bottom: 30).maxWidth(720) }.fill() }
+
+// What it is, who made what, and that YouTube did not
+let WHAT = [
+    ["Not affiliated", "This is not an official app. Google LLC neither made, approves nor supports it. “YouTube” and its logo are trademarks of Google LLC and only say which service the app shows."],
+    ["How it gets the videos", "Google offers no interface with which another app may show videos in a player of its own. This app reads what www.youtube.com gives to every visitor, with yt-dlp. The terms of use of YouTube do not provide for that: whoever uses the app decides that for themselves. Advertising in the videos does not come along, so consider supporting the channels you like."],
+    ["No account", "There is no sign-in. What you follow, like and watch stays on this computer and YouTube does not count it. It does see the address of your connection, as with every visit."],
+    ["What it cannot do", "Write comments, videos for members or with an age check, purchased films, and downloads."],
+    ["Made with", "yt-dlp by its contributors (Unlicense), Python, and mpv, the player of astraOS, by its contributors (GPL 2 or later)."],
+    ["Free software", "GNU GPL 3 or later. The icon belongs to Google LLC."]]
+component fact(name, words_) { column(gap: 3, align: .start) { text(name, 12.5).weight(600); text(words_, 12.5).color(.text2) }.fillWidth() }
+component infoBody() { column(gap: 14, align: .fill) {
+    row(gap: 14) { appIcon(60).round(14).enter(.pop); column(gap: 2, align: .start) { text("YouTube (for astraOS)", 16).weight(650); small(t("Version {}", app.version)); small(t("An unofficial app, not affiliated with {}.", "Google LLC")) } }
+    column(gap: 13, align: .start) { for f in WHAT { fact(t(f[0]), t(f[1])) } }.padding(18, 16).round(14).background(.field).fillWidth()
+    for l in [["Source of this app", "https://github.com/tsryzenstech/youtube-for-astraos"], ["YouTube", "https://www.youtube.com"], ["Terms of YouTube", "https://www.youtube.com/t/terms"], ["yt-dlp", "https://github.com/yt-dlp/yt-dlp"], ["mpv", "https://mpv.io"]] { row(gap: 9) { symbol("arrow-square-out", 16).color(.text2); text(l[0], 13) }.padding(10, 7).round(8).hover().press(0.97).onTap { app.open(l[1]) } }
+} }
+window info "App Info", width: 500, height: 660, minWidth: 380 { scroll { infoBody().padding(22).padding(top: 48) }.fill() }
+let STEPS = [["Open takeout.google.com and sign in there", "globe"], ["Choose only “YouTube and YouTube Music”, and of it only “subscriptions”", "check-square"], ["Google sends an archive. Open it and look for subscriptions.csv", "file-zip"]]
+window bring "Bring channels", width: 460, height: 430, fixed: true { column(gap: 16, align: .fill) { text("The channels of your account", 20).weight(700); text("Google gives everybody a copy of their own data. The app needs one file of it, and never your password.", 13).color(.text2).leading(1.4)
+    column(gap: 13, align: .start) { for i, s in STEPS { row(gap: 13) { stack { text(str(i + 1), 13).weight(700).color(#ffffff) }.size(26, 26).round(13).background(RED); text(t(s[0]), 13).fillWidth() } } }.padding(17, 15).round(14).background(.field).fillWidth(); gap()
+    row(gap: 9) { button("Open Takeout", symbol: "arrow-square-out") { app.open("https://takeout.google.com") }; gap(); button("Choose the file…", style: .main) { bring(); win.close() } } }.fill().padding(26, 22).padding(top: 50) }
+
+window main "YouTube (for astraOS)", width: 1240, height: 800, minWidth: 760, minHeight: 500 {
+    let p = here(); let k = p.kind; let thin = win.width < 1080 or not me_.rail; let rail = k == "watch" ? 0 : thin ? 80 : 226; let w = win.width - rail
+    stack {
+        if tiny_ and film != none { tinyPage() } else if wide_ and film != none { tube_(win.width, win.height, 0) } else {
+            column(gap: 0, align: .fill) { top_()
+                row(gap: 0, align: .fill) { if k != "watch" { if thin { railThin() } else { railWide() } }
+                    stack { if broken != "" { nothing("warning-circle", "This did not work", t(broken)) } else if k == "home" { homePage(w) } else if k == "find" { findPage(p, w) } else if k == "channel" { channelPage(p, w) } else if k == "list" { listPage(p, w) } else if k == "subs" { subsPage(w) } else if k == "you" { youPage(w) } else if k == "settings" { settingsPage() } else if k == "watch" { if film != none { watchPage(p) } } else { ownPage(p, w) } }.fill() }.fill()
+            }.fill()
+            if film != none and k != "watch" { corner_().at(1, 1).offset(-20, -20).enter(.pop).exit(.fade) }
+            if not sugg.empty { stack { gap() }.fill().background(#00000001).onTap { sugg = [] }; suggest_().at(0.5, 0).offset(0, 58).enter(.down).exit(.fade) }
+        }
+        if remark != none { toast().at(0.5, 1).offset(0, -26).enter(.pop).exit(.fade) }
+    }.fill().key("space") { if film != none { player.toggle(); idle = 0 } }.key("k") { if film != none { player.toggle(); idle = 0 } }.key("left") { player.skip(-5); idle = 0 }.key("right") { player.skip(5); idle = 0 }.key("j") { player.skip(-10); idle = 0 }.key("l") { player.skip(10); idle = 0 }.key("up") { player.set("volume", min(100, player.volume + 5)); idle = 0 }.key("down") { player.set("volume", max(0, player.volume - 5)); idle = 0 }.key("m") { player.set("mute", not player.muted) }.key("f") { if film != none { big_() } }.key("escape") { if not sugg.empty { sugg = [] } else if wide_ { big_() } }.key("/") { win.focus("find") }
 }
-func nothing_(l) { }
-func ended(c) {
-    web = none; busy = false
-    if c == 0 or now() - begun > 20 { app.quit() }
-    else { fail(c == 40 ? "Firefox, which this app needs, is not on this computer" : "The window could not be opened") }
+menu "Playback" { let on = film != none
+    command("Play or Pause", symbol: "play", keys: "cmd+p", disabled: not on) { player.toggle() }
+    command("10 seconds back", keys: "cmd+left", disabled: not on) { player.skip(-10) }
+    command("10 seconds on", keys: "cmd+right", disabled: not on) { player.skip(10) }
+    command("Next", symbol: "skip-forward", keys: "cmd+shift+n", disabled: not on) { on_() }
+    line()
+    command(tiny_ ? "Large window" : "Small window", symbol: "picture-in-picture", keys: "cmd+shift+f", disabled: not on) { small_() }
+    command("Full Screen", symbol: "corners-out", keys: "cmd+ctrl+f", disabled: not on) { big_() }
 }
-func fail(s) { wrong = s; busy = false; open("hello") }
-
-component fact(name, words) { column(gap: 3, align: .start) { text(name, 12.5).weight(600); text(words, 12.5).color(.text2) }.fillWidth() }
-
-window hello "YouTube (for astraOS)", width: 460, height: 520, fixed: true {
-    column(gap: 0, align: .center) {
-        gap(26); appIcon(104).round(24).enter(.pop); gap(16); text("YouTube (for astraOS)", 21).weight(650).enter(.up)
-        gap(6); text(t("An unofficial app, not affiliated with {}.", COMPANY), 12).color(.text2).enter(.up); gap(20)
-        column(gap: 13, align: .start) { for f in FACTS { fact(t(f[0]), t(f[1])) } }.padding(18, 16).round(14).background(.field).fillWidth().enter(.up)
-        gap(); if wrong != "" { text(t(wrong), 12.5).color(.red).enter(.pop); gap(8) }
-        row(gap: 10) { button("App Info") { open("info") }; button(busy ? "Opening…" : "Open", style: .main, disabled: busy) { greeted = true; begin(); sleep(3); if web != none { win.close() } } }
-        gap(22)
-    }.fill().padding(28, 0)
+menu "Go" {
+    command("Back", symbol: "caret-left", keys: "cmd+[") { back() }
+    command("Search", symbol: "magnifying-glass", keys: "cmd+f") { win.focus("find") }
+    line()
+    for i, n in NAMES { let x = n[0]; command(n[1], symbol: n[2], keys: "cmd+" + str(i + 1)) { root_(x) } }
+    line(); command("App Info", symbol: "info") { open("info") }
 }
-
-window info "App Info", width: 460, height: 520, minWidth: 380 {
-    scroll { column(gap: 14, align: .fill) {
-        row(gap: 14) { appIcon(60).round(14).enter(.pop); column(gap: 2) { text("YouTube (for astraOS)", 16).weight(650); small(t("Version {}", app.version)) } }
-        column(gap: 13, align: .start) { for f in ABOUT { fact(t(f[0]), t(f[1], COMPANY)) } }.padding(18, 16).round(14).background(.field).fillWidth()
-        for l in LINKS { row(gap: 9) { symbol("arrow-square-out", 16).color(.text2); text(l[0], 13) }.padding(10, 7).round(8).hover().press(0.97).onTap { app.open(l[1]) } }
-    }.padding(22) }.fill()
-}
-
-menu "File" { command("App Info", symbol: "info") { open("info") } }

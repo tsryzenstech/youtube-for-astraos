@@ -1,0 +1,61 @@
+// How it looks: that of YouTube today, drawn anew. Round pills, quiet grounds, one red line.
+let RED = #ff0033
+let NAMES = [["home", "Home", "house"], ["subs", "Subscriptions", "rss-simple"], ["you", "You", "user-circle"]]
+state over = ""
+
+component pill_(name, on, run) { text(name, 13.5).weight(600).color(on ? .window : .text).padding(13, 7).round(9).background(on ? .text : .field).hover().press(0.94).onTap { run() } }
+component act_(name, sym, on, run) { row(gap: 7) { symbol(on ? sym + ".fill" : sym, 18); if name != "" { text(name, 13.5).weight(600).lines(1) } }.center().padding(name == "" ? 9 : 15, 0).height(36).round(18).background(.field).hover().press(0.92).onTap { run() } }
+component main_(name, sym, run) { row(gap: 8) { if sym != "" { symbol(sym, 16).color(.window) }; text(name, 13.5).weight(650).color(.window).lines(1) }.center().padding(17, 0).height(36).round(18).background(.text).press(0.93).onTap { run() } }
+component round_(sym, words_, run, z = 38) { stack { symbol(sym, z * 0.53) }.size(z, z).round(z / 2).hover().press(0.86).tip(words_).onTap { run() } }
+component who_(pic, name, z) { stack {
+    stack { text(((name == "" ? "?" : name).slice(0, 1).upper()), z * 0.44).weight(650).color(#ffffff) }.fill().background(gradient(#8a8a94, #55555e))
+    if (pic ?? "").starts("http") { photo(pic).fill().enter(.fade) }
+}.size(z, z).round(z / 2).clip() }
+/// Subscribed or not: that is kept here, the channel does not hear of it.
+component follow_(c) { let on = follows(c.id); if on { act_(t("Subscribed"), "bell-ringing", true, { follow(c) }).id("on").enter(.pop) } else { main_(t("Subscribe"), "", { follow(c) }).id("off").enter(.pop) } }
+
+component thumb_(v, w, h, r = 12) { let b = been(v); stack {
+    stack { gap() }.fill().background(.field)
+    if v.pic != "" { photo(v.pic).fill().enter(.fade) }
+    if v.kind == "list" { row(gap: 5) { symbol("playlist", 13).color(#ffffff); text(v.count == none ? t("Playlist") : t("{} videos", v.count), 12).weight(600).color(#ffffff) }.padding(7, 3).round(6).background(#000000b8).at(1, 1).offset(-7, -7) }
+    else if v.live == true { row(gap: 5) { symbol("broadcast", 12).color(#ffffff); text("LIVE", 11).weight(750).color(#ffffff) }.padding(7, 3).round(6).background(RED).at(1, 1).offset(-7, -7) }
+    else if v.soon == true { text("Soon", 11.5).weight(650).color(#ffffff).padding(7, 3).round(6).background(#000000b8).at(1, 1).offset(-7, -7) }
+    else if (v.long ?? 0) > 0 { text(clockText(v.long), 12).weight(600).digits().color(#ffffff).padding(6, 3).round(6).background(#000000b8).at(1, 1).offset(-7, (b != none and (b.pos ?? 0) > 5) ? -11 : -7) }
+    if b != none and (b.pos ?? 0) > 5 and (b.long ?? 0) > 0 { stack { stack { gap() }.fill().background(#ffffff66); stack { gap() }.size(max(4, w * min(1, b.pos / b.long)), 4).background(RED).at(0, 0.5) }.size(w, 4).at(0, 1) }
+}.size(w, h).round(r).clip() }
+
+func tools_(v) { return [[has_(later, v) ? "Take out of “Watch later”" : "Watch later", "clock", { wait_later(v) }], ["Play next", "queue", { queue_.insert(0, slip_(v)); hint_("It comes next", "queue") }], ["Copy the address", "link", { clip.set("https://www.youtube.com/watch?v=" + v.id); hint_("Copied", "link") }]] }
+func tap_(v) { if v.kind == "channel" { go_([kind: "channel", id: v.id, name: v.title, face: v.pic]) } else if v.kind == "list" { go_([kind: "list", id: v.id, name: v.title]) } else { watch(v) } }
+/// A video as it stands in a grid.
+component card_(v, w, of = "") { let id = of + v.id; let on = over == id; let h = w * 9 / 16; let face = (v.face ?? "") != "" ? v.face : subs.find({ it.id == v.whoId })?.pic ?? ""
+    column(gap: 10, align: .fill) {
+        stack { thumb_(v, w, h)
+            if on and v.kind == "video" { stack { symbol(has_(later, v) ? "check.bold" : "clock", 16).color(#ffffff) }.size(32, 32).round(16).background(#000000a8).press(0.85).tip("Watch later").onTap { wait_later(v) }.at(1, 0).offset(-7, 7).enter(.pop).exit(.fade) }
+        }.size(w, h)
+        row(gap: 11, align: .start) {
+            if v.kind == "video" and (v.whoId ?? "") != "" and here().kind != "channel" { stack { who_(face, v.who, 36) }.press(0.9).onTap { go_([kind: "channel", id: v.whoId, name: v.who, face: face]) } }
+            column(gap: 3, align: .start) { text((v.title), 14.5).weight(600).lines(2).leading(1.28)
+                if (v.who ?? "") != "" and here().kind != "channel" { row(gap: 4) { text((v.who), 12.5).color(.text2).lines(1); if v.sure == true { symbol("seal-check.fill", 12).color(.text2) } } }
+                if said_(v) != "" { text((said_(v)), 12.5).color(.text2).lines(1) } }.fillWidth()
+        }.padding(right: 6)
+    }.width(w).press(0.975).onHover { h in if h { over = id } else if over == id { over = "" } }.onTap { tap_(v) }
+        .context { if v.kind == "video" { command("Play", symbol: "play") { watch(v) }; for a in tools_(v) { command(a[0], symbol: a[1]) { let f = a[2]; f() } }; if (v.whoId ?? "") != "" { line(); command("To the channel", symbol: "user-circle") { go_([kind: "channel", id: v.whoId, name: v.who, face: face]) } }; if here().kind == "past" { line(); command("Take out of the history", symbol: "trash", red: true) { past.removeWhere({ it.id == v.id }) } } } }
+}
+/// A video in a line: beside another one, or in a list.
+component line_(v, w = 168, n = "", run = none) { let on = film != none and film.id == v.id; row(gap: 10, align: .start) {
+    if n != "" { text(n, 12.5).color(.text2).digits().width(24).padding(top: w * 0.23) }
+    thumb_(v, w, w * 9 / 16, 9)
+    column(gap: 3, align: .start) { text((v.title), 13.5).weight(600).lines(2).leading(1.25); row(gap: 4) { text((v.who ?? ""), 12).color(.text2).lines(1); if v.sure == true { symbol("seal-check.fill", 11).color(.text2) } }; if said_(v) != "" { text((said_(v)), 12).color(.text2).lines(1) } }.fillWidth()
+}.padding(7).round(13).background(on ? .field : .clear).hover().press(0.98).onTap { if run != none { run() } else { tap_(v) } }.context { for a in tools_(v) { command(a[0], symbol: a[1]) { let f = a[2]; f() } } } }
+/// A channel in the results.
+component person_(c) { row(gap: 18) { who_(c.pic, c.title, 84); column(gap: 4, align: .start) { text((c.title), 17).weight(650).lines(1); if (c.fans ?? 0) > 0 { text(t("{} subscribers", short_(c.fans)), 12.5).color(.text2) }; if (c.about ?? "") != "" { text((c.about), 12.5).color(.text2).lines(2) } }.fillWidth(); follow_([id: c.id, title: c.title, pic: c.pic]) }.padding(14, 12).round(16).hover().press(0.985).onTap { tap_(c) } }
+
+/// As many beside each other as there is room for, each as wide as that makes it.
+func across_(wide, least = 296) { let n = max(1, floor((wide + 18) / (least + 18))); return [n, floor((wide - (n - 1) * 18) / n)] }
+component wall_(l, wide, of = "", more = none) { let c = across_(wide); column(gap: 26, align: .fill) {
+    for i, r in l.chunks(c[0]) { row(gap: 18, align: .start) { for v in r { card_(v, c[1], of).id(of + v.id) }; gap() }.id(of + "r" + str(i) + str(c[0])) }
+    if more != none { row { gap(); ring(none, 26).id("more" + str(l.count)).onShow { spawn { more() } }; gap() } }
+} }
+component wait_() { stack { ring(none, 34) }.fill() }
+component wrong_(p) { nothing("warning-circle", "This did not work", p.wrong) { button("Try again") { p.wrong = none; spawn { load_(p) } } } }
+component toast() { row(gap: 10) { symbol(remark.sym, 17).color(remark.bad ? #ff9f0a : .text); text((remark.text), 13).weight(550).lines(3).maxWidth(440) }.padding(17, 11).round(22).glass(.panel).border(.line, 1).shadow(20, 8) }

@@ -1,0 +1,156 @@
+// The film that is on, wherever in the app one is.
+state player = Player(picture: "live:youtube")
+state film = none         // the card, and what is known about it: full, near, talk, wrong
+state queue_ = []
+state idle = 0
+state wide_ = false       // over the whole window
+state tiny_ = false       // the window itself is small, in the corner of the screen
+state soon = none         // the one that comes by itself
+state sub_ = ""
+let SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+
+func watch(v, from = none) {
+    if film != none { leave_() }
+    let c = slip_(v); let p = [id: v.id, v: c, full: none, near: none, talk: none, wrong: none, told: now(), high: me_.high, more: false, again: 0]
+    film = p; soon = none; sub_ = ""; idle = 0; player.wrong = ""
+    if here().kind == "watch" { here().id = v.id } else { trail.add([kind: "watch", id: v.id]) }; sugg = []
+    let b = been(v); let at = from ?? (b != none and (b.long ?? 0) > 60 and (b.pos ?? 0) < b.long - 20 ? b.pos : 0)
+    player.stop(); player.paused = false
+    spawn { sleep(0.3); win.focus("stage") }   // (the letters belong to the film now, not to the search field)
+    spawn { try { let f = yt("video", [i: v.id]); if film != p { return }; p.full = f; c.title = f.title; c.who = f.who; c.whoId = f.whoId; c.long = f.long; c.sure = f.sure; film = p; roll(at); note_(c, at, f.long)
+        if me_.subs { let s = f.subs.find({ it.lang.starts(app.lang) }); if s != none { for n in 0..30 { if player.length > 0 { break }; sleep(0.4) }; if film == p { words_(s) } } }
+    } catch e { if film == p { p.wrong = str(e); film = p } } }
+    spawn { let r = try yt("beside", [i: v.id]); if film == p { p.near = r?.list ?? []; if r != none { p.face = r.face; p.fans = r.fans; c.face = r.face }; film = p } }
+}
+/// It broke off on the way: a fresh address, and on from the same place.
+func again_() { let p = film; let at = player.pos; p.again += 1; player.wrong = ""; player.length = 0; spawn { try { let f = yt("video", [i: p.id]); if film == p { p.full = f; film = p; roll(at) } } catch e { if film == p { p.wrong = str(e); film = p } } } }
+/// Picture and sound come apart from YouTube. A small list, written beside the app, puts them together.
+func ways() { let l = film?.full?.ways ?? []; let o = []; for w in l { if not w.both and not o.some({ it.high == w.high }) { o.add(best_(l.filter({ it.high == w.high and not it.both }))) } }; return o.sortBy({ -it.high }) }
+func best_(l) { let g = l.filter({ not it.hdr }); let s = g.empty ? l : g; let o = me_.light ? ["av1", "vp9", "h264"] : ["h264", "vp9", "av1"]; for c in o { let w = s.find({ it.code == c }); if w != none { return w } }; return s.first }
+func way() { let l = ways(); return l.find({ it.high <= film.high }) ?? l.last }
+func roll(at) {
+    let f = film.full; let w = way(); idle = 0
+    if f.live or w == none or f.sound == "" { if f.stream != "" { player.load(f.stream, 0) } else { let b = f.ways.find({ it.both }); if b == none { film.wrong = t("There is nothing here that can be played"); return }; player.load(b.url, at) } }
+    else { let s = "# mpv EDL v0\n"; for u in [w.url, f.sound] { s += "!new_stream\n!no_clip\n!no_chapters\n%" + str(u.count) + "%" + u + "\n" }; files.write("app:now.edl", s); player.load("app:now.edl", at) }
+    player.paused = false; player.set("speed", player.speed); seat_()
+}
+/// The player takes a size of its own when a film begins; it learns the right one again when the place for it changes a little.
+state seat = 0
+var seats = 0
+func seat_() { seats += 1; let n = seats; spawn { for i in 0..80 { if player.length > 0 and player.w > 0 { break }; sleep(0.1) }; for i in 0..3 { sleep(0.25); if seats == n { seat = 1 - seat } } } }
+func quality(h) { let at = player.pos; me_.high = h; film.high = h; roll(at); let s = film.full.subs.find({ it.lang == sub_ }); if s != none { spawn { sleep(1.5); words_(s) } } }
+func words_(s) {
+    if s == none { sub_ = ""; player.set("sid", "no"); return }
+    let p = film; let to = "app:words/" + s.lang.replace("/", "-") + ".vtt"
+    try { http.save(s.url, to: to); if film != p { return }; player.engine.do("sub-add", files.path(to), "select"); sub_ = s.lang } catch e { hint_("YouTube does not give these subtitles just now", "subtitles", true) }
+}
+func leave_() { if film != none and film.full != none and player.length > 0 { note_(film.v, player.pos, film.full.long) } }
+func shut() { leave_(); player.stop(); film = none; soon = none; wide_ = false; if tiny_ { tiny_ = false; try win.little() }; app.live(none) }
+/// What comes after it: what was put in the row, or what YouTube shows beside it.
+func after_() { return queue_.first ?? (me_.next ? (film?.near ?? []).find({ let b = been(it); it.live != true and (b == none or now() - (b.seen ?? 0) > 86400) }) : none) }
+func on_() { let v = after_(); if v == none { return }; if has_(queue_, v) { queue_.removeWhere({ it.id == v.id }) }; watch(v, 0) }
+func over_() { if film == none or film.full == none or film.full.live { return }; note_(film.v, film.full.long, film.full.long); let v = after_(); if v != none { soon = [v: v, at: now(), id: film.id] } }
+func small_() { tiny_ = not tiny_; idle = 3; if tiny_ { let r = player.w > 0 and player.h > 0 ? player.w / player.h : 16 / 9; win.little(420, 420 / r) } else { win.little() } }
+func big_() { if tiny_ { small_() }; wide_ = not wide_; win.full(wide_) }
+func tick_() {
+    if film == none { return }
+    idle += 1; if player.wrong != "" and film.full != none and film.wrong == none and film.again < 3 { again_() } else if player.length > 0 and not player.paused and film.again > 0 and player.wrong == "" and now() - film.told > 7 { film.again = 0 }
+    if now() - film.told > 8 and player.length > 0 and not player.paused { film.told = now(); note_(film.v, player.pos, film.full?.long ?? 0) }
+    if soon != none { if soon.id != film.id { soon = none } else if now() - soon.at > 7 { on_() } else { soon = soon.copy() } }
+    if film.full != none { app.live("video", film.v.title, film.v.who, image: film.v.pic, on: not player.paused, at: player.pos, of: player.length) }
+}
+func part_(at) { let l = film?.full?.parts ?? []; let o = none; for c in l { if c.at <= at { o = c } }; return o }
+
+/// The red line. It can be pressed and pulled; the chapters are gaps in it.
+component line_red(w) { let v = player.length > 0 ? min(1, player.pos / player.length) : 0
+    stack {
+        stack { stack { gap() }.fill().background(#ffffff4d); stack { gap() }.size(max(1, w * v), 4).background(RED).at(0, 0.5); if player.length > 0 { for c in film.full?.parts ?? [] { if c.at > 1 { stack { gap() }.size(2, 4).background(#000000b0).at(0, 0.5).offset(w * c.at / player.length, 0) } } } }.size(w, 4).round(2).clip()
+        stack { gap() }.size(13, 13).round(7).background(RED).at(0, 0.5).offset(max(0, w * v - 6), 0)
+    }.size(w, 18).onTap { p in player.seek(max(0, min(1, p.x / w)) * player.length); idle = 0; soon = none }.onDrag { d in idle = 0; if d.end == true { player.seek(max(0, min(1, d.x / w)) * player.length); soon = none } else { player.pos = max(0, min(1, d.x / w)) * player.length } }
+}
+component key_(sym, words_, run, z = 20) { stack { symbol(sym, z).color(#ffffff) }.size(38, 38).round(19).hover(#ffffff24).press(0.84).tip(words_).onTap { run() } }
+/// The picture with what one can do to it above.
+component tube_(w, h, r = 14) { let bar = idle < 3 or player.paused or soon != none; let f = film; let small = w < 560; let p = part_(player.pos)
+    stack {
+        stack { gap() }.fill().background(#000000); image("live:youtube").fit().size(w, h - seat).id("stage")
+        if player.length == 0 and f.wrong == none { photo(f.v.pic).fill().opacity(0.45).exit(.fade) }
+        if f.wrong != none or player.wrong != "" and f.again > 2 { column(gap: 13, align: .center) { symbol("warning-circle", 40).color(#ffffffa0); text((f.wrong ?? t("This video cannot be played")), 15).weight(600).color(#ffffff).lines(4).maxWidth(min(w - 60, 460)).center(); row(gap: 8) { button("Try again", style: .glass) { let v = f.v; watch(v) }; button("Open on the site", style: .glass) { app.open("https://www.youtube.com/watch?v=" + f.id) } } } }
+        else if player.busy or player.length == 0 { ring(none, 46) }
+        if f.wrong == none { column(gap: 0, align: .fill) {
+            if wide_ and not tiny_ { row(gap: 10) { key_("caret-down.bold", "Back", { big_() }); column(gap: 1, align: .start) { text((f.v.title), 15).weight(650).color(#ffffff).lines(1); text((f.v.who), 12.5).color(#ffffffb8).lines(1) }.fillWidth() }.padding(18, 14).background(gradient(#000000a0, #00000000)).opacity(bar ? 1 : 0) }
+            stack { gap() }.fill()
+            if soon != none { row { gap(); row(gap: 13) { stack { ring((now() - soon.at) / 7, 38); symbol("skip-forward.fill", 15).color(#ffffff) }.size(38, 38); column(gap: 1, align: .start) { text("Next", 11.5).weight(600).color(#ffffffa8); text((soon.v.title), 13).weight(600).color(#ffffff).lines(1).maxWidth(260) }; button("Now", style: .glass) { on_() }; button("Stay", style: .glass) { soon = none } }.padding(14, 10).round(18).background(#000000b0) }.padding(16, 4).enter(.up).exit(.fade) }
+            column(gap: 7, align: .fill) {
+                line_red(w - 32)
+                row(gap: 8) {
+                    row(gap: 0) { key_(player.paused ? "play.fill" : "pause.fill", player.paused ? "Play" : "Pause", { if soon != none { soon = none; player.seek(0) }; player.toggle(); idle = 0 }, 22); if after_() != none and not small { key_("skip-forward.fill", "Next", { on_() }, 18) } }.padding(3).round(22).background(#00000073)
+                    row(gap: 6) { key_(player.muted ? "speaker-x" : "speaker-high", "Sound", { player.set("mute", not player.muted) }); if not small { slider(player.volume, from: 0, to: 100) { v in idle = 0; player.set("volume", v) }.width(74); gap(7) } }.padding(3).round(22).background(#00000073)
+                    if f.full?.live == true { row(gap: 6) { symbol("circle.fill", 9).color(RED); text("LIVE", 12.5).weight(700).color(#ffffff) }.padding(14, 0).height(44).round(22).background(#00000073) } else { text(clockText(player.pos) + " / " + clockText(player.length), 13).weight(550).digits().color(#ffffff).padding(15, 0).height(44).round(22).background(#00000073) }
+                    if p != none and w > 800 { text((p.title), 13).weight(550).color(#ffffff).lines(1).maxWidth(w - 700).padding(15, 0).height(44).round(22).background(#00000073).menu { for c in f.full.parts { let a = c.at; command(clockText(c.at) + "  " + c.title, on: c.at == p.at) { player.seek(a) } } } }
+                    gap()
+                    row(gap: 0) {
+                        if not (f.full?.subs ?? []).empty { key_(sub_ != "" ? "closed-captioning.fill" : "closed-captioning", "Subtitles", {}).menu { command("None", on: sub_ == "") { words_(none) }; for s in f.full.subs { let x = s; command(s.name + (s.auto ? " · " + t("by a machine") : ""), on: s.lang == sub_) { words_(x) } } } }
+                        key_("gear-six", "Quality and speed", {}).menu { for x in ways() { let q = x.high; command(str(x.high) + "p" + (x.fps > 30 ? str(x.fps) : ""), on: way()?.high == x.high) { quality(q) } }; line(); submenu("Speed") { for x in SPEEDS { let q = x; command(x == 1 ? t("As it is") : str(x) + "×", on: abs(player.speed - x) < 0.01) { player.set("speed", q); player.speed = q } } } }
+                        if not small { key_("picture-in-picture", "Small window", { small_() }) }
+                        key_(wide_ ? "corners-in" : "corners-out", "Full Screen", { big_() })
+                    }.padding(3).round(22).background(#00000073)
+                }
+            }.padding(16, 12).background(gradient(#00000000, #00000090)).opacity(bar ? 1 : 0)
+        }.fill() }
+    }.size(w, h).round(r).clip().onMove { idle = 0 }.onDouble { big_() }
+}
+/// While one looks for something else, it goes on in the corner.
+component corner_() { let f = film; let on = over == "corner" or player.paused
+    column(gap: 0, align: .fill) {
+        stack { stack { gap() }.fill().background(#000000); image("live:youtube").fit().size(384, 216 - seat); if player.length == 0 { photo(f.v.pic).fill().opacity(0.5); ring(none, 30) }
+            stack { stack { gap() }.fill().background(#00000060); key_(player.paused ? "play.fill" : "pause.fill", "", { player.toggle() }, 26); key_("arrows-out-simple", "Large", { go_([kind: "watch", id: f.id]) }, 17).at(0, 0).offset(4, 4); key_("x.bold", "Close", { shut() }, 16).at(1, 0).offset(-4, 4) }.fill().opacity(on ? 1 : 0)
+        }.size(384, 216)
+        stack { stack { gap() }.fill().background(.line); stack { gap() }.size(max(1, 384 * (player.length > 0 ? player.pos / player.length : 0)), 3).background(RED).at(0, 0.5) }.size(384, 3)
+        column(gap: 1, align: .start) { text((f.v.title), 13).weight(600).lines(1); text((f.v.who), 12).color(.text2).lines(1) }.padding(13, 9)
+    }.width(384).round(15).glass(.panel).border(.line, 1).clip().shadow(30, 12, #00000060).onHover { h in over = h ? "corner" : "" }.onTap { go_([kind: "watch", id: f.id]) }
+}
+component tinyPage() { let on = idle < 2 or player.paused; stack { stack { gap() }.fill().background(#000000); image("live:youtube").fit().fill()
+    stack { row(gap: 20) { for b in [["clock-counter-clockwise", { player.skip(-10) }, 19], [player.paused ? "play.fill" : "pause.fill", { player.toggle() }, 30], ["corners-out", { small_() }, 19]] { stack { symbol(b[0], b[2]).color(#ffffff) }.size(b[2] + 24, b[2] + 24).round(30).background(#00000080).press(0.86).onTap { let g = b[1]; g() } } } }.fill().background(#00000050).opacity(on ? 1 : 0)
+}.fill().onMove { idle = 0 }.onDouble { small_() } }
+
+// The page of a video
+component sayer(c) { let own = c.own == true; row(gap: 12, align: .start) { stack { who_(c.pic, c.who, 36) }.press(0.9).onTap { if c.whoId != "" { go_([kind: "channel", id: c.whoId, name: c.who, face: c.pic]) } }
+    column(gap: 3, align: .start) { if c.top == true { row(gap: 5) { symbol("push-pin.fill", 11).color(.text2); text("Pinned", 11.5).color(.text2) } }
+        row(gap: 7) { if own { text(("@" + c.who), 12).weight(650).color(.window).padding(8, 2).round(9).background(.text) } else { text(("@" + c.who), 12.5).weight(650) }; if c.at != none { text(when(c.at), 12).color(.text2) } }
+        text((c.text), 13.5).leading(1.4)
+        if (c.likes ?? 0) > 0 { row(gap: 6) { symbol("thumbs-up", 14).color(.text2); text(short_(c.likes), 12).color(.text2) }.padding(top: 3) } }.fillWidth() } }
+component watchPage(p) { let f = film; let broad = win.width >= 1040; let side = broad ? 392 : 0; let w = win.width - 48 - (broad ? side + 24 : 0); let h = min(w * 9 / 16, max(300, win.height - 170)); let v = f.v; let g = f.full
+    let c = [id: v.whoId, title: v.who, pic: f.face ?? v.face ?? ""]
+    scroll { row(gap: 24, align: .start) {
+        column(gap: 13, align: .fill) {
+            tube_(w, h)
+            text((v.title), 20).weight(700).lines(3).leading(1.25).padding(top: 3)
+            row(gap: 10) {
+                row(gap: 12) { who_(c.pic, v.who, 42); column(gap: 1, align: .start) { row(gap: 5) { text((v.who), 15).weight(650).lines(1); if v.sure == true { symbol("seal-check.fill", 13).color(.text2) } }; if (f.fans ?? "") != "" { text((f.fans), 12).color(.text2) } } }.press(0.96).onTap { if v.whoId != "" { go_([kind: "channel", id: v.whoId, name: v.who, face: c.pic]) } }
+                gap(4); if v.whoId != "" { follow_(c) }; gap()
+                act_(g != none and (g.likes ?? 0) > 0 ? short_(g.likes) : t("Like"), "thumbs-up", has_(liked, v), { like_(v) }).tip("Kept on this computer, YouTube does not count it")
+                act_(w > 760 ? t("Copy the address") : "", "link", false, { clip.set("https://www.youtube.com/watch?v=" + v.id); hint_("Copied", "link") }); act_(w > 760 ? t("Watch later") : "", "clock", has_(later, v), { wait_later(v) })
+            }
+            if g != none { column(gap: 7, align: .start) {
+                text([(g.views ?? 0) > 0 ? (g.live ? t("{} watching", short_(g.views)) : t("{} views", short_(g.views))) : "", g.at != none ? when(g.at, as: "date") : ""].filter({ it != "" }).join("  ·  "), 13.5).weight(650)
+                if g.about != "" { if f.more { rich(bits_(g.about), size: 13.5, onLink: { l in link_(l) }).leading(1.45) } else { text((g.about), 13.5).lines(3).leading(1.45) }; text(f.more ? "Show less" : "Show more", 13).weight(650).onTap { f.more = not f.more; film = f } }
+            }.padding(15, 13).round(14).background(.field).fillWidth().enter(.fade) }
+            if not broad and f.near != none { besides_(f) }
+            if g != none { column(gap: 20, align: .fill) { row(gap: 8) { text("Comments", 18).weight(700); if (g.talk ?? 0) > 0 { text(short_(g.talk), 15).color(.text2) } }
+                if f.talk == none { row { gap(); ring(none, 24).id("talk" + f.id).onShow { let q = f; spawn { let r = try yt("talk", [i: q.id, n: 40]); q.talk = r ?? []; if film == q { film = q } } }; gap() } } else if f.talk.empty { text("There are no comments here", 13).color(.text2) } else { for x in f.talk { sayer(x).id(x.id) } } }.padding(top: 10) }
+        }.width(w)
+        if broad { column(align: .fill) { if f.near == none { wait_().height(300) } else { besides_(f) } }.width(side) }
+    }.padding(24, 4).padding(bottom: 40) }.fill().id("w" + f.id)
+}
+component besides_(f) { column(gap: 2, align: .fill) {
+    if not queue_.empty { row { text("Up next", 14.5).weight(700); gap(); text("Empty the row", 12.5).weight(600).color(.text2).onTap { queue_ = [] } }.padding(7, 5); for v in queue_ { let x = v; line_(v, 168, "", { queue_.removeWhere({ it.id == x.id }); watch(x) }).id("q" + v.id) }; divider().padding(0, 8) }
+    for v in f.near { line_(v).id("n" + v.id) } } }
+/// Words with addresses in them, and the times that jump into the video.
+func bits_(s) { let o = []
+    for i, l in s.split("\n") { if i > 0 { o.add([text: "\n"]) }
+        for j, w in l.split(" ") { let e = j > 0 ? " " : ""; let q = w.replace("(", "").replace(")", "")
+            if w.starts("https://") or w.starts("http://") { o.add([text: e]); o.add([text: w.replace("https://", "").replace("www.", ""), link: w]) }
+            else if secs_(q) != none { o.add([text: e]); o.add([text: w, link: "at:" + str(secs_(q))]) } else { o.add([text: e + w]) } } }
+    return o }
+func secs_(w) { let p = w.split(":"); if p.count < 2 or p.count > 3 or w.count > 8 { return none }; let n = 0; for x in p { let v = x.number(); if v == none or x.count > 2 and x != p.first or x == "" { return none }; n = n * 60 + v }; return n }
+func link_(l) { if l.starts("at:") { player.seek(l.after("at:").number()); idle = 0; return }; let v = video_(l); if v != "" { watch([id: v, title: "", pic: "https://i.ytimg.com/vi/" + v + "/hqdefault.jpg"]) } else { app.open(l) } }

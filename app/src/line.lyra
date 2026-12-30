@@ -1,0 +1,76 @@
+// The way to YouTube: a small program beside the app (bin/engine.py, with yt-dlp) that is asked and answers.
+// No account, no cookies, no key: what is asked for is what everybody can see at www.youtube.com.
+var engine = none
+var asks = [:]
+var nth = 0
+var falls = []
+var leaving = false
+state broken = ""
+var spared = false
+
+func begin_() {
+    app.program("yt-dlp"); let p = app.program("engine.py")
+    if p == none { broken = "This app does not run on this kind of computer"; return }
+    // (up to astraOS 27.1.2 "Now playing" writes over the first three functions that an app has given away: these are for it)
+    if not spared { spared = true; for i in 0..2 { try process.start(["true"], onEnd: { c in none }) { s in none } } }
+    try { engine = process.start(["python3", p, app.lang], onEnd: { c in ended(c) }) { s in hear(s) } } catch e { broken = str(e) }
+}
+func ended(c) {
+    engine = none; let l = asks; asks = [:]
+    for k, g in l { g.open([wrong: "YouTube cannot be reached"]) }
+    if leaving { return }
+    falls = falls.filter({ it > now() - 60 }); falls.add(now())
+    if falls.count > 4 { broken = "The part that speaks with YouTube stops again and again"; return }
+    spawn { sleep(falls.count); if engine == none { begin_() } }
+}
+func hear(s) { let m = try s.json(); if m == none or m.id == none { return }; let g = asks[str(m.id)]; if g != none { asks.remove(str(m.id)); g.open(m) } }
+/// Asks one thing and waits for the answer.
+func yt(what, with = [:]) {
+    if engine == none { begin_() }
+    if engine == none { throw t("YouTube cannot be reached") }
+    nth += 1; let k = str(nth); let g = gate(); asks[k] = g
+    let q = with.copy(); q["do"] = what; q["id"] = nth; engine.write(json(q, line: true) + "\n")
+    let r = g.wait(); if (r.wrong ?? "") != "" { throw plain(r.wrong) }
+    return r["is"]
+}
+let FAULTS = [["getaddrinfo", "There is no way to the internet"], ["resolve host", "There is no way to the internet"], ["urlopen error", "YouTube cannot be reached"], ["timed out", "YouTube does not answer"], ["confirm your age", "YouTube shows this video only to people who have signed in and are of age. This app has no sign-in."], ["not a bot", "YouTube asks this connection to prove that it is a person. That is only possible on its own site; often it passes after a while."], ["Private video", "This video is private"], ["members-only", "This video is only for members of the channel"], ["This live event will begin", "This video has not begun yet"], ["Premieres in", "This video has not begun yet"], ["Requested format", "There is nothing here that can be played"], ["DRM", "This video is protected, and only the site of YouTube can show it"]]
+func plain(s) { for f in FAULTS { if s.has(f[0]) { return t(f[1]) } }; return s }
+
+// What the person keeps: on this computer, and nowhere else
+save me_ = [high: 1080, next: true, keep: true, light: false, subs: false, lang: "", rail: true, hint: true]
+save subs = []           // id, title, pic
+save past = []           // the videos seen: a card, with pos and seen
+save later = []
+save liked = []
+save kept = []           // lists of YouTube: id, title, pic, who
+
+func follows(id) { return subs.some({ it.id == id }) }
+func follow(c) { if follows(c.id) { subs.removeWhere({ it.id == c.id }) } else { subs.add([id: c.id, title: c.title, pic: c.pic ?? ""]); hint_(t("You follow {}", c.title), "bell-ringing") }; fresh = none }
+func slip_(v) { return [kind: "video", id: v.id, title: v.title, pic: v.pic, who: v.who ?? "", whoId: v.whoId ?? "", face: v.face ?? "", long: v.long, said: v.said ?? [], at: v.at, views: v.views, live: v.live ?? false, short: v.short ?? false] }
+func has_(l, v) { return l.some({ it.id == v.id }) }
+func put_(l, v, words_, sym) { if has_(l, v) { l.removeWhere({ it.id == v.id }) } else { l.insert(0, slip_(v)); hint_(words_, sym) } }
+func wait_later(v) { put_(later, v, "In “Watch later”", "clock") }
+func like_(v) { put_(liked, v, "In “Liked videos”", "thumbs-up") }
+func keepList(p) { if has_(kept, p) { kept.removeWhere({ it.id == p.id }) } else { kept.insert(0, [kind: "list", id: p.id, title: p.title, pic: p.pic ?? "", who: p.who ?? "", count: p.count]); hint_("The playlist is kept", "playlist") } }
+func been(v) { return past.find({ it.id == v.id }) }
+/// Where one was in it: written down now and then while it plays.
+func note_(v, pos, long) {
+    if not me_.keep or v == none { return }
+    let i = past.findIndex({ it.id == v.id }); let c = i == none ? slip_(v) : past[i]; if i != none { past.removeAt(i) }
+    c.pos = pos; c.long = long > 0 ? long : v.long; c.seen = now(); past.insert(0, c); if past.count > 600 { past = past.take(600) }
+}
+
+/// The file that Google Takeout gives: "Channel Id,Channel Url,Channel Title" with a row for each.
+func bring() {
+    let f = files.pick(kinds: ["csv"]); if f == none { return }
+    let n = 0
+    for l in files.read(f).split("\n") { let p = l.trim().split(","); let id = p.first ?? ""
+        if id.starts("UC") and id.count == 24 and p.count >= 3 and not follows(id) { subs.add([id: id, title: p.drop(2).join(",").replace("\"", ""), pic: ""]); n += 1 } }
+    if n == 0 { hint_("There are no channels in this file that you do not follow yet", "file-csv") } else { hint_(t("{} channels were added", n), "check-circle"); fresh = none; spawn { faces() }; spawn { loadHome() } }
+}
+/// The pictures of channels that came without one.
+func faces() { for c in subs.filter({ (it.pic ?? "") == "" }) { let r = try yt("channel", [c: c.id, z: 1]); if r != none { let s = subs.find({ it.id == c.id }); if s != none { s.pic = r.pic; subs = subs } } } }
+
+// How things are said
+func short_(n) { let s = { v in v >= 100 ? str(round(v)) : (app.lang == "en" ? str(round(v, to: 1)) : str(round(v, to: 1)).replace(".", ",")) }; return n >= 1000000000 ? t("{}B", s(n / 1000000000)) : n >= 1000000 ? t("{}M", s(n / 1000000)) : n >= 1000 ? t("{}K", s(n / 1000)) : str(n) }
+func said_(v) { let l = v.said ?? []; if not l.empty { return l.join(" · ") }; let o = []; if (v.views ?? 0) > 0 { o.add(v.live == true ? t("{} watching", short_(v.views)) : t("{} views", short_(v.views))) }; if v.at != none { o.add(when(v.at)) }; return o.join(" · ") }
