@@ -1,0 +1,115 @@
+// The way to YouTube, for phones: the questions that its own page asks, without an account, a cookie or a key. What comes back is
+// brought into the same shape as on computers (bin/engine.py there). The videos themselves are shown by YouTube's own player
+// (youtube.com/embed), which it gives to everybody for other sites and apps.
+state broken = ""
+let AGENT = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
+
+func post_(what, b) {
+    let q = b.copy(); q.context = [client: [clientName: "WEB", clientVersion: "2.20261215.01.00", hl: app.lang, utcOffsetMinutes: 0]]
+    let r = none; try { r = http.post("https://www.youtube.com/youtubei/v1/" + what + "?prettyPrint=false", body: q, headers: ["User-Agent": AGENT], wait: 20) } catch e { throw t("YouTube cannot be reached") }
+    if not r.ok { throw r.status == 429 ? t("YouTube asks this connection to prove that it is a person. That is only possible on its own site; often it passes after a while.") : r.status == 404 ? t("There is nothing here") : t("YouTube does not answer") }
+    let j = try r.text.json(); if j == none { throw t("YouTube does not answer") }; return j
+}
+/// All that is called one of these names, in the order in which it stands there.
+func dig(o, names, out = []) { let k = kind(o)
+    if k == "table" { for n in o.keys { let v = o[n]; if names.has(n) { out.add([n, v]) } else { let w = kind(v); if w == "table" or w == "list" { dig(v, names, out) } } } }
+    else if k == "list" { for v in o { let w = kind(v); if w == "table" or w == "list" { dig(v, names, out) } } }
+    return out }
+func flat_(l) { let o = []; for x in l { o.addAll(x) }; return o }
+func one_(o, name) { let l = dig(o, [name]); return l.empty ? none : l[0][1] }
+func said(x) { if x == none { return "" }; if kind(x) == "text" { return x }; return x.simpleText ?? x.content ?? (x.runs ?? []).map({ it.text ?? "" }).join("") }
+func pic_(l, w = 640) { let g = (l ?? []).filter({ (it.url ?? "") != "" }); if g.empty { return "" }; let b = g.find({ (it.width ?? 0) >= w }) ?? g.last; return b.url.starts("//") ? "https:" + b.url : b.url }
+func secs(s) { let n = 0; for x in s.split(":") { let v = x.trim().number(); if v == none { return none }; n = n * 60 + v }; return n }
+func sure_(l) { return (l ?? []).some({ (it.metadataBadgeRenderer?.style ?? "").has("VERIFIED") }) }
+
+func video_card(v) { let i = v.videoId; let live = (v.badges ?? []).some({ (it.metadataBadgeRenderer?.style ?? "").has("LIVE") }) or (v.thumbnailOverlays ?? []).some({ it.thumbnailOverlayTimeStatusRenderer?.style == "LIVE" })
+    let by = v.ownerText ?? v.longBylineText ?? v.shortBylineText
+    return [kind: "video", id: i, title: said(v.title), pic: pic_(v.thumbnail?.thumbnails, 480), who: said(by), whoId: one_(by, "browseId") ?? "", face: pic_(v.channelThumbnailSupportedRenderers?.channelThumbnailWithLinkRenderer?.thumbnail?.thumbnails, 68), sure: sure_(v.ownerBadges), long: v.lengthText == none ? none : secs(said(v.lengthText)), live: live, soon: v.upcomingEventData != none, short: false, said: [said(v.shortViewCountText ?? v.viewCountText), said(v.publishedTimeText)].filter({ it != "" })] }
+/// What YouTube shows today for videos, lists and channels alike.
+func lockup(x) { let m = x.metadata?.lockupMetadataViewModel; let rows = (m?.metadata?.contentMetadataViewModel?.metadataRows ?? []).map({ r in (r.metadataParts ?? []).map({ said(it.text) }).filter({ it != "" }) }).filter({ not it.empty })
+    let k = x.contentType ?? ""; let marks = dig(x.contentImage, ["thumbnailBadgeViewModel"]).map({ it[1].text ?? "" }); let img = one_(x.contentImage, "sources")
+    if k.has("PLAYLIST") or k.has("PODCAST") or k.has("ALBUM") { let n = marks.find({ s in s.words().any({ it.number() != none }) }); return [kind: "list", id: x.contentId, title: said(m?.title), pic: pic_(img, 480), who: rows.first?.first ?? "", count: n == none ? none : n.words().map({ it.number() }).find({ it != none })] }
+    if k.has("CHANNEL") { return [kind: "channel", id: x.contentId, title: said(m?.title), pic: pic_(img, 170)] }
+    let time = marks.find({ secs(it) != none and it.has(":") }); let by = rows.count > 1 ? rows.first.first : ""; let av = m?.image?.decoratedAvatarViewModel
+    return [kind: "video", id: x.contentId, title: said(m?.title), pic: pic_(img, 480), who: by, whoId: one_(av, "browseId") ?? "", face: pic_(one_(av?.avatar, "sources"), 68), sure: false, long: time == none ? none : secs(time), live: time == none and dig(x.contentImage, ["thumbnailBadgeViewModel"]).some({ (it[1].badgeStyle ?? "").has("LIVE") }), soon: false, short: k.has("SHORT"), said: rows.last ?? []] }
+func short_card(x) { let i = one_(x, "videoId") ?? ""; let o = x.overlayMetadata; return [kind: "video", id: i, title: said(o?.primaryText), pic: pic_(one_(x.thumbnailViewModel ?? x, "sources"), 300), who: "", whoId: "", face: "", long: none, live: false, short: true, said: [said(o?.secondaryText)].filter({ it != "" })] }
+func person_card(c) { let n = [said(c.subscriberCountText), said(c.videoCountText)].find({ s in s != "" and not s.starts("@") }) ?? ""; return [kind: "channel", id: c.channelId, title: said(c.title), pic: pic_(c.thumbnail?.thumbnails, 170), fansSaid: n, about: said(c.descriptionSnippet), sure: sure_(c.ownerBadges)] }
+let KINDS = ["videoRenderer", "compactVideoRenderer", "gridVideoRenderer", "playlistVideoRenderer", "lockupViewModel", "shortsLockupViewModel", "channelRenderer"]
+func cards(o) { let l = []; let had = [:]; for x in dig(o, KINDS) { let c = x[0] == "lockupViewModel" ? lockup(x[1]) : x[0] == "shortsLockupViewModel" ? short_card(x[1]) : x[0] == "channelRenderer" ? person_card(x[1]) : video_card(x[1]); if (c.id ?? "") != "" and had[c.id] == none { had[c.id] = true; l.add(c) } }; return l }
+/// The way to what comes after: the last one is that of the list itself.
+func onward(o) { let l = dig(o, ["continuationCommand"]).map({ it[1].token }).filter({ (it ?? "") != "" }); return l.empty ? "" : l.last }
+
+let SORTS = [new: "CAI", views: "CAM", week: "EgIIAw", long: "EgIYAg", channel: "EgIQAg", list: "EgIQAw", live: "EgJAAQ"]
+let FOLDERS = [videos: "EgZ2aWRlb3PyBgQKAjoA", shorts: "EgZzaG9ydHPyBgUKA5oBAA==", streams: "EgdzdHJlYW1z8gYECgJ6AA==", playlists: "EglwbGF5bGlzdHPyBgQKAkIA"]
+func yt(what, w = [:]) {
+    if what == "search" { let q = [query: w.q]; if (w.next ?? "") != "" { q = [continuation: w.next] } else if (w.how ?? "") != "" { q.params = SORTS[w.how] }; let r = post_("search", q); let b = r.contents?.twoColumnSearchResultsRenderer?.primaryContents ?? r.onResponseReceivedCommands; return [list: cards(b).filter({ it.short != true }), next: onward(b)] }
+    if what == "suggest" { let r = http.get("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=" + app.lang + "&q=" + w.q.url(), headers: ["User-Agent": AGENT], wait: 8); return ((try r.text.json()) ?? [none, []])[1].take(9) }
+    if what == "channel" { return channel_(w) }
+    if what == "playlist" { if (w.next ?? "") != "" { let r = post_("browse", [continuation: w.next]); return [list: cards(r.onResponseReceivedActions), next: onward(r.onResponseReceivedActions)] }
+        let r = post_("browse", [browseId: "VL" + w.i]); let h = r.header; let b = one_(r.contents, "sectionListRenderer"); let words_ = flat_(dig(h, ["metadataParts"]).map({ x in x[1].map({ said(it.text) }).filter({ it != "" }) })); let who = said(one_(h, "avatarStackViewModel")?.text); let n = words_.find({ s in s.words().any({ it.number() != none }) }); return [id: w.i, title: r.metadata?.playlistMetadataRenderer?.title ?? h?.pageHeaderRenderer?.pageTitle ?? "", who: who, about: r.metadata?.playlistMetadataRenderer?.description ?? "", count: n == none ? none : n.words().map({ it.number() }).find({ it != none }), list: cards(b), next: onward(b)] }
+    if what == "beside" { let r = post_("next", [videoId: w.i]); let b = r.contents?.twoColumnWatchNextResults; let o = one_(b?.results, "videoOwnerRenderer"); let p = one_(b?.results, "videoPrimaryInfoRenderer"); let s = one_(b?.results, "videoSecondaryInfoRenderer"); let c = dig(b?.results, ["itemSectionRenderer"]).find({ it[1].sectionIdentifier == "comment-item-section" })
+        return [list: cards(b?.secondaryResults).filter({ it.kind == "video" and it.short != true and it.id != w.i }).take(30), face: pic_(o?.thumbnail?.thumbnails, 88), fans: said(o?.subscriberCountText), who: said(o?.title), whoId: one_(o, "browseId") ?? "", sure: sure_(o?.badges), title: said(p?.title), views: said(p?.viewCount?.videoViewCountRenderer?.viewCount), at: said(p?.dateText), likes: dig(p, ["likeButtonViewModel"]).map({ x in dig(x[1], ["buttonViewModel"]).map({ it[1].title ?? "" }).find({ it != "" }) }).find({ it != none }) ?? "", about: said(s?.attributedDescription), live: one_(p, "isLive") == true, talk: c == none ? "" : onward(c[1])] }
+    if what == "talk" { if (w.next ?? "") == "" { return [list: [], next: ""] }; let r = post_("next", [continuation: w.next]); let l = dig(r.frameworkUpdates, ["commentEntityPayload"]).map({ x in let c = x[1]; let p = c.properties; let a = c.author; [id: p?.commentId, who: (a?.displayName ?? "").replace("@", ""), whoId: a?.channelId ?? "", pic: a?.avatarThumbnailUrl ?? "", text: said(p?.content), at: p?.publishedTime ?? "", likes: c.toolbar?.likeCountNotliked ?? "", own: a?.isCreator == true, level: p?.replyLevel ?? 0] }); let n = dig(r.onResponseReceivedEndpoints, ["continuationItemRenderer"]).last; return [list: l.filter({ it.level == 0 and it.text != "" }), next: n == none ? "" : onward(n[1])] }
+    if what == "feed" { let l = []; let left = [n: w.channels.count]; let g = gate(); if left.n == 0 { return [] }
+        for c in w.channels { let x = c; spawn { for v in (try new_(x)) ?? [] { l.add(v) }; left.n -= 1; if left.n == 0 { g.open(none) } } }
+        g.wait(); return l.filter({ it.short != true }).sortBy({ -(it.at ?? 0) }).take(150) }
+}
+func channel_(w) {
+    if (w.next ?? "") != "" { let r = post_("browse", [continuation: w.next]); return [list: cards(r.onResponseReceivedActions), next: onward(r.onResponseReceivedActions)] }
+    let c = w.c; if not c.starts("UC") { let r = post_("navigation/resolve_url", [url: "https://www.youtube.com/" + c]); c = one_(r.endpoint, "browseId"); if c == none { throw t("There is nothing here") } }
+    let r = post_("browse", [browseId: c, params: FOLDERS[w.tab ?? "videos"]]); let m = r.metadata?.channelMetadataRenderer; let h = r.header?.pageHeaderRenderer?.content?.pageHeaderViewModel
+    let rows = flat_((h?.metadata?.contentMetadataViewModel?.metadataRows ?? []).map({ x in (x.metadataParts ?? []).map({ said(it.text) }) })).filter({ it != "" }); let me = [id: c, title: m?.title ?? "", handle: rows.find({ it.starts("@") }) ?? "", fans: rows.filter({ not it.starts("@") }).take(2), pic: pic_(m?.avatar?.thumbnails, 170), wide: pic_(one_(h?.banner, "sources"), 1000), about: m?.description ?? "", sure: json(h?.title ?? none, line: true).has("CHECK_CIRCLE")]
+    let b = (r.contents?.twoColumnBrowseResultsRenderer?.tabs ?? []).find({ it.tabRenderer?.selected == true })?.tabRenderer?.content
+    me.list = cards(b).map({ v in if v.kind == "video" { v.who = me.title; v.whoId = c; v.face = me.pic; v.sure = me.sure }; v }); me.next = onward(b); return me
+}
+/// The newest of a channel, from the feed that YouTube offers for that.
+var feeds_ = [:]
+func new_(c) {
+    let k = feeds_[c]; if k != none and now() - k.at < 600 { return k.list }
+    let s = http.get("https://www.youtube.com/feeds/videos.xml?channel_id=" + c, headers: ["User-Agent": AGENT], wait: 12).text; let o = []; let who = plain_(s.after("<title>").before("</title>"))
+    let in_ = { x, a, b in x.has(a) ? x.after(a).before(b) : "" }
+    for e in s.split("<entry>").drop(1) { let i = in_(e, "<yt:videoId>", "<"); o.add([kind: "video", id: i, title: plain_(in_(e, "<title>", "</title>")), pic: "https://i.ytimg.com/vi/" + i + "/hqdefault.jpg", who: who, whoId: c, face: "", at: iso_(in_(e, "<published>", "<")), views: in_(e, "<media:statistics views=\"", "\"").number(), short: e.has("/shorts/"), said: []]) }
+    feeds_[c] = [at: now(), list: o]; return o
+}
+/// "2026-12-31T10:20:30+00:00" in seconds.
+func iso_(s) { let n = { a, b in s.slice(a, b).number() ?? 0 }; let y = n(0, 4); let m = n(5, 7); let d = n(8, 10); if y == 0 { return none }; if m < 3 { y -= 1; m += 12 }; return (floor(365.25 * y) - floor(y / 100) + floor(y / 400) + floor(30.6001 * (m + 1)) + d - 719591) * 86400 + n(11, 13) * 3600 + n(14, 16) * 60 + n(17, 19) }
+func plain_(s) { return s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "’").replace("&amp;", "&") }
+
+// What the person keeps: on this phone, and nowhere else
+save me_ = [high: 1080, next: true, keep: true, light: false, subs: false, lang: "", hint: true]
+save subs = []           // id, title, pic
+save past = []           // the videos seen: a card, with pos and seen
+save later = []
+save liked = []
+save kept = []           // lists of YouTube: id, title, pic, who
+
+func follows(id) { return subs.some({ it.id == id }) }
+func follow(c) { if follows(c.id) { subs.removeWhere({ it.id == c.id }) } else { subs.add([id: c.id, title: c.title, pic: c.pic ?? ""]); hint_(t("You follow {}", c.title), "bell-ringing") }; fresh = none }
+func slip_(v) { return [kind: "video", id: v.id, title: v.title, pic: v.pic, who: v.who ?? "", whoId: v.whoId ?? "", face: v.face ?? "", long: v.long, said: v.said ?? [], at: v.at, views: v.views, live: v.live ?? false, short: v.short ?? false] }
+func has_(l, v) { return l.some({ it.id == v.id }) }
+func put_(l, v, words_, sym) { if has_(l, v) { l.removeWhere({ it.id == v.id }) } else { l.insert(0, slip_(v)); hint_(words_, sym) } }
+func wait_later(v) { put_(later, v, "In “Watch later”", "clock") }
+func like_(v) { put_(liked, v, "In “Liked videos”", "thumbs-up") }
+func keepList(p) { if has_(kept, p) { kept.removeWhere({ it.id == p.id }) } else { kept.insert(0, [kind: "list", id: p.id, title: p.title, pic: p.pic ?? "", who: p.who ?? "", count: p.count]); hint_("The playlist is kept", "playlist") } }
+func been(v) { return past.find({ it.id == v.id }) }
+/// Where one was in it: written down now and then while it plays.
+func note_(v, pos, long) {
+    if not me_.keep or v == none { return }
+    let i = past.findIndex({ it.id == v.id }); let c = i == none ? slip_(v) : past[i]; if i != none { past.removeAt(i) }
+    c.pos = pos; c.long = long > 0 ? long : v.long; c.seen = now(); past.insert(0, c); if past.count > 600 { past = past.take(600) }
+}
+
+/// The file that Google Takeout gives: "Channel Id,Channel Url,Channel Title" with a row for each.
+func bring() {
+    let f = files.pick(kinds: ["csv"]); if f == none { return }
+    let n = 0
+    for l in files.read(f).split("\n") { let p = l.trim().split(","); let id = p.first ?? ""
+        if id.starts("UC") and id.count == 24 and p.count >= 3 and not follows(id) { subs.add([id: id, title: p.drop(2).join(",").replace("\"", ""), pic: ""]); n += 1 } }
+    if n == 0 { hint_("There are no channels in this file that you do not follow yet", "file-csv") } else { hint_(t("{} channels were added", n), "check-circle"); fresh = none; spawn { faces() }; spawn { loadHome() } }
+}
+/// The pictures of channels that came without one.
+func faces() { for c in subs.filter({ (it.pic ?? "") == "" }) { let r = try yt("channel", [c: c.id, z: 1]); if r != none { let s = subs.find({ it.id == c.id }); if s != none { s.pic = r.pic; subs = subs } } } }
+
+// How things are said
+func short_(n) { let s = { v in v >= 100 ? str(round(v)) : (app.lang == "en" ? str(round(v, to: 1)) : str(round(v, to: 1)).replace(".", ",")) }; return n >= 1000000000 ? t("{}B", s(n / 1000000000)) : n >= 1000000 ? t("{}M", s(n / 1000000)) : n >= 1000 ? t("{}K", s(n / 1000)) : str(n) }
+func said_(v) { let l = v.said ?? []; if not l.empty { return l.join(" · ") }; let o = []; if (v.views ?? 0) > 0 { o.add(v.live == true ? t("{} watching", short_(v.views)) : t("{} views", short_(v.views))) }; if v.at != none { o.add(when(v.at)) }; return o.join(" · ") }

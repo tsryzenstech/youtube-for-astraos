@@ -1,0 +1,52 @@
+app "YouTube (for astraOS)"
+// The same client, laid out for a phone. It is not made by Google.
+state remark = none
+
+on start { faces_(); let p = here(); spawn { load_(p) } }
+on quit { leave_(); tell([do: "close", id: "tube"]) }
+on open(l) { for f in l { if str(f).starts("http") { seek_(str(f)) } } }
+on news(what) { if what == "web" { tell([do: "look"]) } }
+on reopen { lies = ""; place_() }
+every 1 { tick_(); if remark != none and now() - remark.at > 3.4 { remark = none } }
+func faces_() { spawn { faces() } }
+func hint_(s, sym = "check", bad = false) { remark = [text: t(s), at: now(), sym: sym, bad: bad] }
+func oops(e) { hint_(str(e), "warning.fill", true) }
+
+component settingsPage() { column(gap: 0, align: .fill) { head_(t("Settings")); scroll { column(gap: 18, align: .fill) {
+    group("Playing") { setting("Subtitles in my language", sub: "When a video has them.") { toggle($me_.subs) }; setting("Go on with the next video") { toggle($me_.next) } }
+    group("On this phone") { setting("Keep a history", sub: "Also where you were in a video. The first page learns from it.") { toggle($me_.keep) }; setting("Channels you follow", sub: t("{} channels", subs.count)) { button("Bring channels…") { over_page = "bring"; place_() } }; setting("Forget everything", sub: "History, channels, lists and settings go from this phone.") { button("Forget…", style: .red) { if confirm("Forget everything?", "History, channels and lists go from this phone. This cannot be undone.", yes: "Forget", red: true) { past = []; subs = []; later = []; liked = []; kept = []; feeds = [:]; fresh = none; root_("home") } } } }
+    infoBody()
+}.padding(14, 6).padding(bottom: low_()) }.fill().id("settings") }.fill() }
+
+let WHAT = [
+    ["Not affiliated", "This is not an official app. Google LLC neither made, approves nor supports it. “YouTube” and its logo are trademarks of Google LLC and only say which service the app shows."],
+    ["How it gets the videos", "YouTube's own player shows them, the one that it gives to other sites and apps, with everything that belongs to it. Lists and pages are what www.youtube.com gives to every visitor."],
+    ["No account", "There is no sign-in. What you follow and like stays on this phone and YouTube does not learn of it. It does see the address of your connection and what is played, as with every visit."],
+    ["What it cannot do", "Write comments, videos for members or with an age check, purchased films, and downloads."],
+    ["Free software", "GNU GPL 3 or later. The icon belongs to Google LLC."]]
+component fact(name, words_) { column(gap: 3, align: .start) { text(name, 12.5).weight(600); text(words_, 12.5).color(.text2) }.fillWidth() }
+component infoBody() { column(gap: 14, align: .fill) {
+    row(gap: 14) { appIcon(60).round(14).enter(.pop); column(gap: 2, align: .start) { text("YouTube (for astraOS)", 16).weight(650); small(t("Version {}", app.version)); small(t("An unofficial app, not affiliated with {}.", "Google LLC")) }.fillWidth() }
+    stack { column(gap: 13, align: .start) { for f in WHAT { fact(t(f[0]), t(f[1])) } }.padding(18, 16).round(22).background(.field).fillWidth() }
+    for l in [["Source of this app", "https://github.com/tsryzenstech/youtube-for-astraos"], ["YouTube", "https://www.youtube.com"], ["Terms of YouTube", "https://www.youtube.com/t/terms"]] { row(gap: 9) { symbol("arrow-square-out", 16).color(.text2); text(l[0], 13) }.padding(10, 7).round(8).hover().press(0.97).onTap { app.open(l[1]) } }
+} }
+let STEPS = [["Open takeout.google.com and sign in there", "globe"], ["Choose only “YouTube and YouTube Music”, and of it only “subscriptions”", "check-square"], ["Google sends an archive. Open it and look for subscriptions.csv", "file-zip"]]
+component bringPage() { column(gap: 18, align: .fill) { row { text("Bring channels", 25).weight(760).fillWidth(); text("Done", 15.5).weight(650).color(.accent).press(0.92).onTap { over_page = ""; place_() } }
+    text("Google gives everybody a copy of their own data. The app needs one file of it, and never your password.", 14).color(.text2).leading(1.4)
+    column(gap: 15, align: .start) { for i, s in STEPS { row(gap: 13) { stack { text(str(i + 1), 13).weight(700).color(#ffffff) }.size(28, 28).round(14).background(RED); text(t(s[0]), 14).fillWidth() } } }.padding(18, 17).round(22).background(.field).fillWidth(); gap()
+    button("Open Takeout", symbol: "arrow-square-out") { app.open("https://takeout.google.com") }.fillWidth(); button("Choose the file…", style: .main) { bring(); over_page = ""; place_() }.fillWidth()
+}.fill().padding(left: 20, right: 20, top: app.top + 14, bottom: app.bottom + 18).background(.window) }
+
+/// Where one can go: always under the thumb.
+component foot_() { let p = trail[1] ?? trail[0]; let k = p.kind
+    stack { row(gap: 0) { for x in [["house", "Home", "home"], ["magnifying-glass", "Search", "search"], ["rss-simple", "Subscriptions", "subs"], ["user-circle", "You", "you"]] { let to = x[2]; let on = k == to or to == "home" and k in ["channel", "list", "watch"] or to == "search" and k == "find" or to == "you" and k in ["past", "later", "liked", "kept", "settings"]
+        column(gap: 2, align: .center) { symbol(on ? x[0] + ".fill" : x[0], 21).color(on ? RED : .text); text(t(x[1]), 9.5).weight(on ? 700 : 600).color(on ? .text : .text2).lines(1, fit: true) }.fillWidth().press(0.88).onTap { root_(to); if to == "search" { win.focus("find") } } } }.padding(8, 0).height(60).round(30).glass(.panel).border(.line, 1).shadow(24, 10, #00000040).maxWidth(480) }.padding(left: 14, right: 14, bottom: app.bottom + 4) }
+
+window main "YouTube (for astraOS)", width: 384, height: 832 { let p = here(); let k = p.kind
+    if over_page != "" { app.back { over_page = ""; place_() } } else if trail.count > 1 { app.back { back() } }
+    stack { if over_page == "bring" { bringPage() } else {
+        stack { if k == "home" { homePage() } else if k in ["search", "find"] { searchPage(p) } else if k == "channel" { channelPage(p) } else if k == "list" { listPage(p) } else if k == "subs" { subsPage() } else if k == "you" { youPage() } else if k == "settings" { settingsPage() } else if k == "watch" { if film != none { watchPage() } } else { ownPage(p) } }.fill().id(k in ["search", "find"] ? "search" : k + str(p.id ?? "")).enter(.fade)
+        if k != "watch" { column(gap: 0, align: .fill) { gap(); if film != none { stack { waits_() }.padding(left: 14, right: 14, bottom: 8).enter(.up).exit(.down) }; foot_() }.fill() }
+        if remark != none { toast().at(0.5, 1).offset(0, -(app.bottom + 92)).enter(.pop).exit(.fade) }
+    } }.fill().bare(edges: true).background(.window)
+}

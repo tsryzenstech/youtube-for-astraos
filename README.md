@@ -37,6 +37,12 @@ There is **no sign-in**: the app has no account, writes no comments and sends no
 - `app/bin/yt-dlp`, **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** 2026.12.12, unchanged, as its makers publish it (The Unlicense).
 - **[mpv](https://mpv.io)**, which astraOS brings along, plays the film.
 
+## On phones
+
+The phone version is written in Lyra too (`app/phone/src`): search with suggestions, topics, channels, shorts, playlists,
+subscriptions and one's own lists. It has no yt-dlp in it: lists come from what the site gives to every visitor, and videos are
+shown by **YouTube's own player for other sites and apps**, with its advertising and everything else that belongs to it.
+
 ## Building
 
     bash pack.sh OUT.apkg KEY
