@@ -24,7 +24,7 @@ component thumb_(v, w, h, r = 12) { let b = been(v); stack {
     if b != none and (b.pos ?? 0) > 5 and (b.long ?? 0) > 0 { stack { stack { gap() }.fill().background(#ffffff66); stack { gap() }.size(max(4, w * min(1, b.pos / b.long)), 4).background(RED).at(0, 0.5) }.size(w, 4).at(0, 1) }
 }.size(w, h).round(r).clip() }
 
-func tools_(v) { return [[has_(later, v) ? "Take out of “Watch later”" : "Watch later", "clock", { wait_later(v) }], ["Play next", "queue", { queue_.insert(0, slip_(v)); hint_("It comes next", "queue") }], ["Copy the address", "link", { clip.set("https://www.youtube.com/watch?v=" + v.id); hint_("Copied", "link") }]] }
+func tools_(v) { return [[has_(later, v) ? "Take out of “Watch later”" : "Watch later", "clock", { wait_later(v) }], ["Play next", "queue", { queue_.insert(0, slip_(v)); hint_("It comes next", "queue") }], ["Copy the address", "link", { clip.set("https://www.youtube.com/watch?v=" + v.id); hint_("Copied", "link") }]] + extra_(v) }
 func tap_(v) { if v.kind == "channel" { go_([kind: "channel", id: v.id, name: v.title, face: v.pic]) } else if v.kind == "list" { go_([kind: "list", id: v.id, name: v.title]) } else { watch(v) } }
 /// A video as it stands in a grid.
 component card_(v, w, of = "") { let id = of + v.id; let on = over == id; let h = w * 9 / 16; let face = (v.face ?? "") != "" ? v.face : subs.find({ it.id == v.whoId })?.pic ?? ""

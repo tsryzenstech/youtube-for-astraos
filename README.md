@@ -43,6 +43,11 @@ The phone version is written in Lyra too (`app/phone/src`): search with suggesti
 subscriptions and one's own lists. It has no yt-dlp in it: lists come from what the site gives to every visitor, and videos are
 shown by **YouTube's own player for other sites and apps**, with its advertising and everything else that belongs to it.
 
+Since 2.2 there are also Shorts, one after the other with the next one below; playlists of one's own; the chapters that a video
+names in its words; comments with their answers, by the best or the newest; the last searches; and channels that are not to
+be shown. All of it stays on the phone. The player is YouTube's own and is never covered: while one looks at something else,
+the video waits, as the terms of that player want it.
+
 ## Building
 
     bash pack.sh OUT.apkg KEY

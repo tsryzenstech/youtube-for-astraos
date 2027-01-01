@@ -1,0 +1,68 @@
+// What a phone has besides: Shorts, lists of one's own, the chapters of a video, what was looked for.
+
+// Shorts: one at a time, the next one from below
+state reel = none            // list, i, next, q
+var reels = 0
+func ofShorts(r) { return cards(r).filter({ it.short == true and not never.some({ n in n.id == it.whoId and n.id != "" }) }) }
+/// Some of the channels one follows, and what there is to a subject. Nobody learns why.
+func findShorts(q, next = "") { let r = post_("search", next != "" ? [continuation: next] : [query: q, params: SORTS.shorts]); let b = r.contents?.twoColumnSearchResultsRenderer?.primaryContents ?? r.onResponseReceivedCommands; return [list: ofShorts(b), next: onward(b)] }
+func aboutWhat() { let l = ["#shorts"]; for k in WORDS.keys { if not (k in ["news", "live"]) { l.add("#shorts " + t(WORDS[k])) } }; for v in past.take(6) { if (v.who ?? "") != "" { l.add("#shorts " + v.who) } }; return l.random() }
+func loadReel() {
+    if reel != none and not reel.list.empty { return }
+    let l = []; let n = 0; for c in subs.shuffled().take(8) { for v in ((try new_(c.id)) ?? []).filter({ it.short == true and been(it) == none }).take(2) { l.add(v.merge([face: c.pic])) } }
+    let r = findShorts(aboutWhat()); let o = r.list.shuffled(); let m = []; while n < max(l.count, o.count) { if n < l.count { m.add(l[n]) }; if n < o.count { m.add(o[n]) }; n += 1 }
+    reel = [list: m, i: 0, next: r.next, q: "", own: false]
+}
+func moreReel() { let r = reel; if r == none or r.busy == true or r.own == true { return }; r.busy = true; let x = try (r.next != "" and r.list.count < 120 ? findShorts("", r.next) : findShorts(aboutWhat())); if x != none { r.list.addAll(x.list.filter({ v in not r.list.some({ it.id == v.id }) })); r.next = x.next }; r.busy = false }
+/// One of a row was touched: that one, and then those after it.
+func shortFrom(l, v) { let k = l.filter({ it.short == true }); reel = [list: k.copy(), i: k.findIndex({ it.id == v.id }) ?? 0, next: "", q: "", own: false]; if here().kind != "shorts" { let was = here().kind; trail.add([kind: "shorts"]); if was == "watch" { rest_() } }; playReel() }
+func playReel() { let r = reel; if r == none or r.list.empty { return }; let v = r.list[r.i]; reels += 1; watch(v, 0); if r.i > r.list.count - 5 { spawn { moreReel() } } }
+func turnReel(d) { let r = reel; if r == none { return }; let i = r.i + d; if i < 0 or i >= r.list.count { lifted = 0; return }; try board.ask("buzz", "select"); r.i = i; lifted = 0; playReel() }
+state lifted = 0
+func reelHigh() { return max(260, win.height - app.top - app.bottom - 64 - 128) }
+component shortsPage() { let r = reel; let p = here(); column(gap: 0, align: .fill) {
+    if p.wrong != none { wrong_(p) } else if r == none { wait_() } else if r.list.empty { nothing("film-slate", "There is nothing here", "") } else { let v = film?.v ?? r.list[r.i]; let g = film?.near; let c = [id: v.whoId ?? "", title: v.who ?? "", pic: v.face ?? ""]
+        stack { stack { gap() }.fill().background(#000000); if v.pic != "" { photo(v.pic).size(reelHigh() * 9 / 16, reelHigh()).opacity(0.35) }; if film?.wrong != none { column(gap: 12, align: .center) { text(film.wrong == "own" ? t("This channel shows its video only at YouTube itself") : film.wrong, 14.5).weight(600).color(#ffffff).center().lines(4); main_(t("Next"), "caret-down", { turnReel(1) }) }.padding(26, 10) } else { ring(none, 32) } }.height(reelHigh()).clip()
+        column(gap: 9, align: .fill) {
+            row(gap: 10) { row(gap: 10) { who_(c.pic, c.title, 36); text(c.title, 14.5).weight(650).lines(1) }.fillWidth().press(0.97).onTap { if c.id != "" { go_([kind: "channel", id: c.id, name: c.title, face: c.pic]) } }; if c.id != "" { follow_(c) }; round_("caret-up.bold", "Back", { turnReel(-1) }, 36); round_("caret-down.bold", "Next", { turnReel(1) }, 36) }
+            text(v.title, 13.5).lines(1)
+            scroll(across: true, bar: false) { row(gap: 8) { act_((g?.likes ?? "") != "" ? g.likes : t("Like"), "thumbs-up", has_(liked, v), { like_(v) }); if (g?.talk ?? "") != "" { act_(t("Comments"), "chat-circle-text", false, { talkOver() }) }; act_(t("Share"), "export", false, { board.ask("share", ["https://www.youtube.com/shorts/" + v.id]) }); act_(t("Save"), "bookmark-simple", inAny(v), { saving = slip_(v); listName = ""; place_() }) } }.height(36)
+        }.padding(14, 9).height(128).offset(0, lifted).onDrag { p in if p.end { if p.dy < -46 { turnReel(1) } else if p.dy > 46 { turnReel(-1) } else { lifted = 0 } } else { lifted = max(-40, min(40, p.dy * 0.4)) } }.id("r" + v.id).enter(.up)
+    } }.fill().padding(top: app.top) }
+func talkOver() { let f = film; if f == none { return }; trail.add([kind: "talk", id: f.id]); if f.talk == none { f.talk = []; film = f; spawn { more_talk(f) } } }
+component talkPage() { column(gap: 0, align: .fill) { head_(t("Comments")); scroll { column(align: .fill) { if film != none { talk_(film) } }.padding(14, 8).padding(bottom: low_()) }.fill().id("talk") }.fill() }
+component shelf_() { if reel != none and reel.list.count > 3 { column(gap: 11, align: .fill) { row(gap: 8) { symbol("film-slate.fill", 20).color(RED); text("Shorts", 18).weight(720).fillWidth() }.press(0.98).onTap { root_("shorts") }
+    scroll(across: true, bar: false) { row(gap: 9) { gap(5); for v in reel.list.take(14) { let x = v; column(gap: 6, align: .start) { stack { photo(v.pic).fill() }.size(132, 234).round(14).clip(); text(v.title, 12.5).weight(600).lines(2).width(132).height(37) }.press(0.96).onTap { shortFrom(reel.list, x) }.id(v.id) }; gap(5) } }.height(280).padding(-14, 0) } } }
+
+// Lists of one's own: on this phone, like all the rest
+save own = []                // id, title, list
+state saving = none          // the video that is being put somewhere
+state listName = ""
+func inAny(v) { return has_(later, v) or own.some({ has_(it.list, v) }) }
+func ownOne(id) { return own.find({ it.id == id }) }
+func putIn(o, v) { if has_(o.list, v) { o.list = o.list.filter({ it.id != v.id }) } else { o.list.insert(0, slip_(v)) }; own = own }
+func newList() { let n = listName.trim(); if n == "" { return }; own.insert(0, [id: uuid(), title: n, list: saving == none ? [] : [saving]]); own = own; hint_(t("In “{}”", n), "playlist"); listName = ""; saving = none }
+component saveRow(name, sym, on, run) { row(gap: 14) { symbol(sym, 21).color(.text2); text(name, 15.5).lines(1).fillWidth(); symbol(on ? "check-circle.fill" : "circle", 23).color(on ? RED : .text3) }.padding(4, 11).press(0.98).feels("select").onTap { run() } }
+component saveSheet() { let v = saving; sheet(close: { saving = none; place_() }, width: 380) { heading("Save to…")
+    scroll { column(gap: 0, align: .fill) { saveRow(t("Watch later"), "clock", has_(later, v), { wait_later(v); saving = v }); for o in own { let x = o; saveRow(x.title, "playlist", has_(x.list, v), { putIn(x, v) }).id(x.id) } } }.height(min(264, 48 + own.count * 46))
+    row(gap: 9) { field($listName, hint: "New playlist") { v in newList() }.id("list").fillWidth(); button("Create", style: .main) { newList() }.disabled(listName.trim() == "") } } }
+component minePage(p) { let o = ownOne(p.id); column(gap: 0, align: .fill) { head_(o?.title ?? "")
+    if o != none { scroll { column(gap: 14, align: .fill) { row(gap: 8) { if not o.list.empty { main_(t("Play all"), "play.fill", { queue_ = o.list.drop(1).map({ slip_(it) }); watch(o.list.first) }); act_("", "shuffle", false, { let l = o.list.shuffled(); queue_ = l.drop(1).map({ slip_(it) }); watch(l.first) }) }; act_("", "trash", false, { if confirm(t("Delete “{}”?", o.title), "The videos stay on YouTube. Only the list goes.", yes: "Delete", red: true) { own.removeWhere({ it.id == o.id }); own = own; back() } }); gap() }
+        if o.list.empty { nothing("playlist", "Nothing here yet", "Press “Save” at a video.").height(240) } else { column(gap: 0, align: .fill) { for i, v in o.list { let n = i; line_(v, 132, "", { queue_ = o.list.drop(n + 1).map({ slip_(it) }); watch(v) }).id("o" + v.id) } }.padding(-7, 0) } }.padding(14, 6).padding(bottom: low_()) }.fill().id("m" + p.id) } }.fill() }
+component ownStrip() { column(gap: 10, align: .fill) { row(gap: 9) { symbol("playlist", 20); text("Your playlists", 17).weight(700).fillWidth(); round_("plus.bold", "New playlist", { saving = none; naming = true; listName = "" }, 34) }.padding(14, 0)
+    if own.empty { text("Nothing here yet", 13).color(.text2).padding(14, 2) } else { scroll(across: true, bar: false) { row(gap: 12, align: .start) { gap(2); for o in own { let x = o; let v = x.list.first; column(gap: 8, align: .start) { stack { stack { gap() }.fill().background(.field); if (v?.pic ?? "") != "" { photo(v.pic).fill() } else { symbol("playlist", 30).color(.text3) }; row(gap: 5) { symbol("playlist", 13).color(#ffffff); text(x.list.count, 12).weight(600).color(#ffffff) }.padding(7, 3).round(6).background(#000000b8).at(1, 1).offset(-7, -7) }.size(160, 90).round(12).clip(); text(x.title, 14).weight(600).lines(1).width(160) }.press(0.96).onTap { go_([kind: "mine", id: x.id]) }.id(x.id) }; gap(2) } }.height(122) } } }
+state naming = false
+component nameSheet() { sheet(close: { naming = false }, width: 360) { heading("New playlist"); field($listName, hint: "Name") { v in newList(); naming = false }.id("name").focus(); row(gap: 8) { gap(); button("Cancel") { naming = false }; button("Create", style: .main) { newList(); naming = false }.disabled(listName.trim() == "") } } }
+
+// Channels that are not to come any more
+save never = []
+func extra_(v) { let l = [["Save to…", "bookmark-simple", { saving = slip_(v); listName = "" }]]; if (v.whoId ?? "") != "" { l.add([t("Do not show {}", v.who), "prohibit", { never.add([id: v.whoId, title: v.who]); for k in feeds.keys { feeds[k].list = feeds[k].list.filter({ it.whoId != v.whoId }) }; feeds = feeds; hint_(t("{} is not shown any more", v.who), "prohibit") }]) }; return l }
+
+// The parts of a video, if its words name them
+func chapters_(s) { let o = []; for l in (s ?? "").split("\n") { let w = l.trim(); let a = w.words(); if a.count > 1 { let q = a.first.replace("(", "").replace(")", "").replace("[", "").replace("]", ""); let n = secs_(q); if n != none { let name = w.slice(a.first.count).trim(); while name.starts("-") or name.starts("–") or name.starts("|") or name.starts(":") or name.starts("•") { name = name.slice(1).trim() }; if name != "" { o.add([at: n, name: name]) } } } }; return o.count > 2 and o.first.at == 0 ? o : [] }
+component chapterRow(f) { let l = f.parts ?? []; if not l.empty { scroll(across: true, bar: false) { row(gap: 8) { gap(6); for i, c in l { let x = c; let on = pos >= c.at and (i + 1 >= l.count or pos < l[i + 1].at); column(gap: 2, align: .start) { text(clockText(c.at), 11.5).weight(650).digits().color(on ? RED : .text2); text(c.name, 13).weight(600).lines(1).maxWidth(190) }.padding(13, 8).round(13).background(on ? RED.fade(0.13) : .field).press(0.95).onTap { tell([do: "run", id: "tube", js: "p.seekTo(" + str(x.at) + ",true)"]) }.id("c" + str(i)) }; gap(6) } }.height(56).padding(-14, 0) } }
+
+// What one has looked for
+save asks = []
+func asked1(q) { asks.removeWhere({ it == q }); asks.insert(0, q); if asks.count > 30 { asks = asks.take(30) } }
+component asksList() { scroll { column(gap: 0, align: .fill) { row { text("Recent searches", 13).weight(650).color(.text2).fillWidth(); text("Clear", 13).weight(650).color(.text2).press(0.94).onTap { asks = [] } }.padding(18, 8); for s in asks { let q = s; row(gap: 14) { symbol("clock-counter-clockwise", 17).color(.text2); text(q, 15.5).lines(1).fillWidth(); stack { symbol("x", 15).color(.text3) }.size(34, 24).onTap { asks.removeWhere({ it == q }) } }.padding(18, 11).press(0.98).onTap { seek_(q) }.id(q) } }.padding(bottom: low_()) }.fill().id("asks") }

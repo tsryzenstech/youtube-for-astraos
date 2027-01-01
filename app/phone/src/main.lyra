@@ -14,7 +14,7 @@ func oops(e) { hint_(str(e), "warning.fill", true) }
 
 component settingsPage() { column(gap: 0, align: .fill) { head_(t("Settings")); scroll { column(gap: 18, align: .fill) {
     group("Playing") { setting("Subtitles in my language", sub: "When a video has them.") { toggle($me_.subs) }; setting("Go on with the next video") { toggle($me_.next) } }
-    group("On this phone") { setting("Keep a history", sub: "Also where you were in a video. The first page learns from it.") { toggle($me_.keep) }; setting("Channels you follow", sub: t("{} channels", subs.count)) { button("Bring channels…") { over_page = "bring"; place_() } }; setting("Forget everything", sub: "History, channels, lists and settings go from this phone.") { button("Forget…", style: .red) { if confirm("Forget everything?", "History, channels and lists go from this phone. This cannot be undone.", yes: "Forget", red: true) { past = []; subs = []; later = []; liked = []; kept = []; feeds = [:]; fresh = none; root_("home") } } } }
+    group("On this phone") { setting("Keep a history", sub: "Also where you were in a video. The first page learns from it.") { toggle($me_.keep) }; setting("Channels you follow", sub: t("{} channels", subs.count)) { button("Bring channels…") { over_page = "bring"; place_() } }; if not never.empty { setting("Channels not to be shown", sub: never.map({ it.title }).join(", ")) { button("Show them again") { never = []; feeds = [:]; spawn { loadHome() } } } }; setting("Forget everything", sub: "History, channels, lists and settings go from this phone.") { button("Forget…", style: .red) { if confirm("Forget everything?", "History, channels and lists go from this phone. This cannot be undone.", yes: "Forget", red: true) { past = []; subs = []; later = []; liked = []; kept = []; own = []; never = []; asks = []; reel = none; feeds = [:]; fresh = none; root_("home") } } } }
     infoBody()
 }.padding(14, 6).padding(bottom: low_()) }.fill().id("settings") }.fill() }
 
@@ -39,14 +39,15 @@ component bringPage() { column(gap: 18, align: .fill) { row { text("Bring channe
 
 /// Where one can go: always under the thumb.
 component foot_() { let p = trail[1] ?? trail[0]; let k = p.kind
-    stack { row(gap: 0) { for x in [["house", "Home", "home"], ["magnifying-glass", "Search", "search"], ["rss-simple", "Subscriptions", "subs"], ["user-circle", "You", "you"]] { let to = x[2]; let on = k == to or to == "home" and k in ["channel", "list", "watch"] or to == "search" and k == "find" or to == "you" and k in ["past", "later", "liked", "kept", "settings"]
-        column(gap: 2, align: .center) { symbol(on ? x[0] + ".fill" : x[0], 21).color(on ? RED : .text); text(t(x[1]), 9.5).weight(on ? 700 : 600).color(on ? .text : .text2).lines(1, fit: true) }.fillWidth().press(0.88).onTap { root_(to); if to == "search" { win.focus("find") } } } }.padding(8, 0).height(60).round(30).glass(.panel).border(.line, 1).shadow(24, 10, #00000040).maxWidth(480) }.padding(left: 14, right: 14, bottom: app.bottom + 4) }
+    stack { row(gap: 0) { for x in [["house", "Home", "home"], ["film-slate", "Shorts", "shorts"], ["rss-simple", "Subscriptions", "subs"], ["user-circle", "You", "you"]] { let to = x[2]; let on = k == to or to == "home" and k in ["channel", "list", "watch", "search", "find"] or to == "you" and k in ["past", "later", "liked", "kept", "settings", "mine"]
+        column(gap: 2, align: .center) { symbol(on ? x[0] + ".fill" : x[0], 21).color(on ? RED : .text); text(t(x[1]), 9.5).weight(on ? 700 : 600).color(on ? .text : .text2).lines(1, fit: true) }.fillWidth().press(0.88).feels("select").onTap { root_(to) } } }.padding(8, 0).height(60).round(30).glass(.panel).border(.line, 1).shadow(24, 10, #00000040).maxWidth(480) }.padding(left: 14, right: 14, bottom: app.bottom + 4) }
 
 window main "YouTube (for astraOS)", width: 384, height: 832 { let p = here(); let k = p.kind
     if over_page != "" { app.back { over_page = ""; place_() } } else if trail.count > 1 { app.back { back() } }
     stack { if over_page == "bring" { bringPage() } else {
-        stack { if k == "home" { homePage() } else if k in ["search", "find"] { searchPage(p) } else if k == "channel" { channelPage(p) } else if k == "list" { listPage(p) } else if k == "subs" { subsPage() } else if k == "you" { youPage() } else if k == "settings" { settingsPage() } else if k == "watch" { if film != none { watchPage() } } else { ownPage(p) } }.fill().id(k in ["search", "find"] ? "search" : k + str(p.id ?? "")).enter(.fade)
-        if k != "watch" { column(gap: 0, align: .fill) { gap(); if film != none { stack { waits_() }.padding(left: 14, right: 14, bottom: 8).enter(.up).exit(.down) }; foot_() }.fill() }
+        stack { if k == "home" { homePage() } else if k in ["search", "find"] { searchPage(p) } else if k == "channel" { channelPage(p) } else if k == "list" { listPage(p) } else if k == "subs" { subsPage() } else if k == "you" { youPage() } else if k == "settings" { settingsPage() } else if k == "watch" { if film != none { watchPage() } } else if k == "shorts" { shortsPage() } else if k == "talk" { talkPage() } else if k == "mine" { minePage(p) } else { ownPage(p) } }.fill().id(k in ["search", "find"] ? "search" : k + str(p.id ?? "")).enter(.fade)
+        if k != "watch" { column(gap: 0, align: .fill) { gap(); if film != none and film.v.short != true and k != "shorts" { stack { waits_() }.padding(left: 14, right: 14, bottom: 8).enter(.up).exit(.down) }; foot_() }.fill() }
+        if saving != none { saveSheet() }; if naming { nameSheet() }
         if remark != none { toast().at(0.5, 1).offset(0, -(app.bottom + 92)).enter(.pop).exit(.fade) }
     } }.fill().bare(edges: true).background(.window)
 }

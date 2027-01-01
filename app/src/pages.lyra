@@ -105,3 +105,5 @@ component ownPage(p, w) { let k = p.kind; let l = k == "past" ? past : k == "lat
     row(gap: 9) { text(t(OWN[k][0]), 26).weight(780); gap(); if l.count > 1 and k in ["later", "liked"] { main_(t("Play all"), "play.fill", { queue_ = l.drop(1); watch(l.first) }) }; if k == "past" and not l.empty { act_(t("Empty the history"), "trash", false, { if confirm("Empty the history?", "What you have seen, and how far, goes from this computer.", yes: "Empty", red: true) { past = [] } }) } }.padding(24, 6)
     if l.empty { nothing(OWN[k][1], "Nothing here yet", "") } else { scroll { column(align: .fill) { wall_(l.take(240), w - 48, k) }.padding(24, 10).padding(bottom: 30) }.fill().id(k) }
 }.fill() }
+/// What a phone has besides (app/phone/src/extra.lyra).
+func extra_(v) { return [] }

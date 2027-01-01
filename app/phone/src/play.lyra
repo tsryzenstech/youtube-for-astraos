@@ -20,9 +20,9 @@ func hear_() {
 }
 var lies = ""
 /// Where on the screen the player is, and whether it is there at all.
-func high_() { let v = film?.v; return win.width > win.height ? win.height : v?.short == true ? min(win.height * 0.62, win.width * 16 / 9) : floor(win.width * 9 / 16) }
+func high_() { let v = film?.v; return here().kind == "shorts" ? reelHigh() : win.width > win.height ? win.height : v?.short == true ? min(win.height * 0.62, win.width * 16 / 9) : floor(win.width * 9 / 16) }
 func place_() {
-    let on = film != none and here().kind == "watch" and film.wrong == none and over_page == ""; let flat = win.width > win.height; let site = film?.site == true
+    let on = film != none and here().kind in ["watch", "shorts"] and (here().kind != "shorts" or film.v.short == true) and (saving == none or here().kind != "shorts") and film.wrong == none and over_page == ""; let flat = win.width > win.height; let site = film?.site == true
     let k = str(on) + str(site) + str(high_()) + str(flat); if k == lies { return }; lies = k
     tell([do: "room", on: on, top: site ? 50 : 0, bottom: 0, high: site or flat ? 0 : high_(), turns: film?.v?.short != true])
 }
@@ -32,11 +32,11 @@ func watch(v, from = none) {
     if film != none { leave_() }
     let c = slip_(v); let first = web.tabs.empty or film?.site == true or film?.wrong != none; let p = [id: v.id, v: c, near: none, talk: none, next: "", wrong: none, site: false, more: false, told: now()]
     film = p; soon = none; ended = false; pos = 0; length = 0; sugg = []
-    if here().kind == "watch" { here().id = v.id; trail = trail } else { trail.add([kind: "watch", id: v.id]) }
+    if here().kind == "shorts" { trail = trail } else if here().kind == "watch" { here().id = v.id; trail = trail } else { trail.add([kind: "watch", id: v.id]) }
     let b = been(v); let at = from ?? (b != none and (b.long ?? 0) > 60 and (b.pos ?? 0) < b.long - 20 ? b.pos : 0)
     if first { tell([do: "close", id: "tube"]); tell([do: "new", id: "tube", url: ""]); tell([do: "page", id: "tube", as: FROM, html: sheet_(v.id, at)]) } else { tell([do: "run", id: "tube", js: "next('" + v.id + "'," + str(floor(at)) + ")"]) }
     place_(); note_(c, at, c.long ?? 0)
-    spawn { let r = try yt("beside", [i: v.id]); if film == p { p.near = r ?? [list: []]; if r != none { if r.title != "" { c.title = r.title }; if r.whoId != "" { c.whoId = r.whoId; if r.who != "" { c.who = r.who; c.sure = r.sure } }; if r.face != "" { c.face = r.face } }; film = p } }
+    spawn { let r = try yt("beside", [i: v.id]); if film == p { p.near = r ?? [list: []]; if r != none { if r.title != "" { c.title = r.title }; if r.whoId != "" { c.whoId = r.whoId; if r.who != "" { c.who = r.who; c.sure = r.sure } }; if r.face != "" { c.face = r.face } }; p.parts = chapters_(r?.about); film = p } }
 }
 /// A video that its channel shows only at YouTube: there, then.
 func there_() { film.site = true; film.wrong = none; film = film; tell([do: "go", id: "tube", url: "https://m.youtube.com/watch?v=" + film.id]); place_() }
@@ -45,7 +45,7 @@ func shut() { leave_(); film = none; soon = none; plays = false; tell([do: "clos
 func rest_() { if film != none and film.site != true { tell([do: "run", id: "tube", js: "p&&p.pauseVideo&&p.pauseVideo()"]) } }
 func after_() { return queue_.first ?? (me_.next ? (film?.near?.list ?? []).find({ let b = been(it); it.live != true and (b == none or now() - (b.seen ?? 0) > 86400) }) : none) }
 func on_() { let v = after_(); if v == none { return }; if has_(queue_, v) { queue_.removeWhere({ it.id == v.id }) }; watch(v, 0) }
-func over_() { if film == none or film.v.live == true { return }; note_(film.v, length, length); let v = after_(); if v != none { soon = [v: v, at: now(), id: film.id] } }
+func over_() { if film == none or film.v.live == true { return }; if here().kind == "shorts" { ended = false; tell([do: "run", id: "tube", js: "p.seekTo(0,true);p.playVideo()"]); return }; note_(film.v, length, length); let v = after_(); if v != none { soon = [v: v, at: now(), id: film.id] } }
 func tick_() {
     place_(); if film == none { return }
     if now() - film.told > 8 and length > 0 and plays { film.told = now(); note_(film.v, pos, length) }
@@ -61,7 +61,8 @@ component watchPage() { let f = film; let v = f.v; let g = f.near; let w = win.w
             if soon != none { row(gap: 12) { thumb_(soon.v, 96, 54, 9); column(gap: 2, align: .start) { text(t("Up next in {}", max(0, ceil(6 - (now() - soon.at)))), 12).color(.text2).digits(); text((soon.v.title), 13.5).weight(600).lines(2) }.fillWidth(); round_("x", "Close", { soon = none }, 34) }.padding(10).round(18).background(.field).onTap { on_() }.enter(.down).exit(.fade) }
             column(gap: 6, align: .fill) { text((v.title), 19).weight(700).lines(f.more ? 8 : 3).leading(1.25); text([g?.views ?? "", g?.at ?? ""].filter({ it != "" }).join("  ·  "), 12.5).color(.text2).lines(1) }.onTap { f.more = not f.more; film = f }
             row(gap: 11) { row(gap: 11) { who_(c.pic, v.who, 42); column(gap: 1, align: .start) { row(gap: 5) { text((v.who ?? ""), 15).weight(650).lines(1); if v.sure == true { symbol("seal-check.fill", 13).color(.text2) } }; if (g?.fans ?? "") != "" { text((g.fans), 12).color(.text2).lines(1) } } }.fillWidth().press(0.97).onTap { if (v.whoId ?? "") != "" { go_([kind: "channel", id: v.whoId, name: v.who, face: c.pic]) } }; if (v.whoId ?? "") != "" { follow_(c) } }
-            scroll(across: true) { row(gap: 8) { gap(6); act_((g?.likes ?? "") != "" ? g.likes : t("Like"), "thumbs-up", has_(liked, v), { like_(v) }); act_(t("Share"), "export", false, { board.ask("share", ["https://www.youtube.com/watch?v=" + v.id]) }); act_(t("Watch later"), "clock", has_(later, v), { wait_later(v) }); act_(t("Copy the address"), "link", false, { clip.set("https://www.youtube.com/watch?v=" + v.id); hint_("Copied", "link") }); gap(6) } }.height(38).padding(-14, 0)
+            scroll(across: true) { row(gap: 8) { gap(6); act_((g?.likes ?? "") != "" ? g.likes : t("Like"), "thumbs-up", has_(liked, v), { like_(v) }); act_(t("Share"), "export", false, { board.ask("share", ["https://www.youtube.com/watch?v=" + v.id]) }); act_(t("Save"), "bookmark-simple", inAny(v), { saving = slip_(v); listName = "" }); act_(t("Copy the address"), "link", false, { clip.set("https://www.youtube.com/watch?v=" + v.id); hint_("Copied", "link") }); gap(6) } }.height(38).padding(-14, 0)
+            chapterRow(f)
             if (g?.about ?? "") != "" { column(gap: 7, align: .start) { if f.more { rich(bits_(g.about), size: 13.5, onLink: { l in link_(l) }).leading(1.45) } else { text((g.about), 13.5).lines(3).leading(1.45) }; text(f.more ? "Show less" : "Show more", 13).weight(650) }.padding(15, 13).round(18).background(.field).fillWidth().onTap { f.more = not f.more; film = f } }
             if g != none { talk_(f) }
             if g == none { row { gap(); ring(none, 26); gap() }.padding(0, 30) } else { column(gap: 20, align: .fill) { for x in queue_ { let q = x; card_(q, w - 28, "q").id("q" + q.id) }; for x in g.list { card_(x, w - 28, "n").id("n" + x.id) } } }
@@ -71,11 +72,14 @@ component watchPage() { let f = film; let v = f.v; let g = f.near; let w = win.w
 /// The comments: the first one, and all when one asks for them.
 component talk_(f) { if (f.near.talk ?? "") != "" { column(gap: 14, align: .fill) {
     if f.talk == none { row(gap: 8) { symbol("chat-circle-text", 19); text("Comments", 15).weight(650).fillWidth(); symbol("caret-down.bold", 14).color(.text2) }.padding(15, 14).round(18).background(.field).press(0.98).onTap { let q = f; q.talk = []; film = q; spawn { more_talk(q) } } }
-    else { row(gap: 8) { text("Comments", 17).weight(700); gap() }; for x in f.talk { sayer(x).id(x.id) }; if f.next != "" { let q = f; row { gap(); ring(none, 24).id("t" + str(f.talk.count)).onShow { spawn { more_talk(q) } }; gap() } } else if f.talk.empty { text("There are no comments here", 13).color(.text2) } }
+    else { row(gap: 8) { text("Comments", 17).weight(700); gap(); for s in f.sorts ?? [] { let x = s; pill_(x.name, x.on, { if not x.on { let q = f; for y in q.sorts { y.on = y.way == x.way }; q.talk = []; q.next = ""; q.near.talk = x.way; film = q; spawn { more_talk(q) } } }) } }; for x in f.talk { sayer(x).id(x.id) }; if f.next != "" { let q = f; row { gap(); ring(none, 24).id("t" + str(f.talk.count)).onShow { spawn { more_talk(q) } }; gap() } } else if f.talk.empty { text("There are no comments here", 13).color(.text2) } }
 } } }
-func more_talk(q) { if q.busy == true { return }; q.busy = true; let r = try yt("talk", [next: q.next == "" ? q.near.talk : q.next]); q.busy = false; q.next = r?.next ?? ""; q.talk.addAll(r?.list ?? []); if film == q { film = q } }
+func more_talk(q) { if q.busy == true { return }; q.busy = true; let r = try yt("talk", [next: q.next == "" ? q.near.talk : q.next]); q.busy = false; q.next = r?.next ?? ""; if q.sorts == none and not (r?.sorts ?? []).empty { q.sorts = r.sorts }; q.talk.addAll(r?.list ?? []); if film == q { film = q } }
 component sayer(x) { row(gap: 11, align: .start) { stack { who_(x.pic, x.who, 34) }.press(0.9).onTap { if x.whoId != "" { go_([kind: "channel", id: x.whoId, name: x.who, face: x.pic]) } }
-    column(gap: 4, align: .start) { row(gap: 6) { text((x.who), 12.5).weight(650).lines(1).color(x.own ? RED : .text); text((x.at), 11.5).color(.text2).lines(1) }; text((x.text), 13.5).leading(1.4).lines(12); if x.likes != "" and x.likes != "0" { row(gap: 5) { symbol("thumbs-up", 13).color(.text2); text((x.likes), 11.5).color(.text2) } } }.fillWidth() } }
+    column(gap: 4, align: .start) { row(gap: 6) { text((x.who), 12.5).weight(650).lines(1).color(x.own ? RED : .text); text((x.at), 11.5).color(.text2).lines(1) }; text((x.text), 13.5).leading(1.4).lines(12); row(gap: 14) { if x.likes != "" and x.likes != "0" { row(gap: 5) { symbol("thumbs-up", 13).color(.text2); text((x.likes), 11.5).color(.text2) } }; if x.heart == true { symbol("heart.fill", 13).color(RED) }; if (x.way ?? "") != "" { text(x.under == none ? (x.answers == "1" ? t("One reply") : t("{} replies", x.answers)) : t("Hide the replies"), 12.5).weight(650).color(#3ea6ff).press(0.95).onTap { under_(x) } } }
+        if x.under != none { column(gap: 13, align: .fill) { for y in x.under { let z = y; sayer(z).id(z.id) }; if x.busy == true { ring(none, 20) } else if (x.on_ ?? "") != "" { text("Show more", 12.5).weight(650).color(#3ea6ff).onTap { moreUnder(x) } } }.padding(top: 8).enter(.fade) } }.fillWidth() } }
+func under_(x) { if x.under != none { x.under = none; film = film; return }; x.under = []; x.on_ = x.way; moreUnder(x) }
+func moreUnder(x) { x.busy = true; film = film; spawn { let r = try yt("talk", [next: x.on_, under: true]); x.busy = false; x.on_ = r?.next ?? ""; if x.under != none { x.under.addAll(r?.list ?? []) }; film = film } }
 /// What stays below when one goes on looking: the video waits there.
 component waits_() { let v = film.v; row(gap: 11) { stack { photo(v.pic).fill(); if length > 0 { stack { gap() }.size(max(3, 78 * pos / length), 3).background(RED).at(0, 1) } }.size(78, 44).round(9).clip(); column(gap: 1, align: .start) { text((v.title), 13).weight(600).lines(1); text((v.who ?? ""), 11.5).color(.text2).lines(1) }.fillWidth(); symbol("play.fill", 19).padding(7); stack { symbol("x.bold", 16).color(.text2) }.size(34, 40).press(0.86).onTap { shut() } }
     .padding(8, 8).round(22).glass(.panel).border(.line, 1).shadow(20, 8, #00000040).press(0.98).onTap { trail.add([kind: "watch", id: film.id]); place_(); if film.site != true { tell([do: "run", id: "tube", js: "p&&p.playVideo&&p.playVideo()"]) } } }
