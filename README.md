@@ -54,6 +54,11 @@ the video waits, as the terms of that player want it.
 
 makes the package with the tool `apkg` of astraOS. There is nothing to compile.
 
+## Links
+
+Addresses of `youtube.com` and `youtu.be` that are tapped in another app open here, at the right place; links to other services open in
+their app, when one is installed.
+
 ## Licence
 
 GNU GPL, version 3 or later; yt-dlp under The Unlicense. The icon belongs to Google LLC and is not covered by it.

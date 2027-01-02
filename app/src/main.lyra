@@ -3,6 +3,8 @@ app "YouTube (for astraOS)"
 state remark = none
 
 on start { player.over = { over_() }; begin_(); spawn { let p = here(); load_(p); faces() } }
+on open(l) { for f in l { if str(f).starts("http") { linked(str(f)) } } }
+func linked(f) { spawn { let n = 0; while engine == none and n < 40 { sleep(0.25); n += 1 }; seek_(f) } }
 on quit { leaving = true; leave_(); player.close(); if engine != none { engine.end() } }
 every 1 { tick_(); if remark != none and now() - remark.at > 3.4 { remark = none } }
 func hint_(s, sym = "check", bad = false) { remark = [text: t(s), at: now(), sym: sym, bad: bad] }
